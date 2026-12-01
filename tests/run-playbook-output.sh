@@ -20,7 +20,8 @@ chmod +x "$TEST_DIR/bin/ansible-playbook" "$TEST_DIR/bin/sudo"
 export PATH="$TEST_DIR/bin:$PATH"
 cd "$TEST_DIR"
 
-bash "$REPO_DIR/run-playbook.sh" -e openclaw_user=custom-user > success.log
+# Run the wrapper exactly as the README documents it (./run-playbook.sh), so a lost executable bit fails here.
+"$REPO_DIR/run-playbook.sh" -e openclaw_user=custom-user > success.log
 grep -Fq 'sudo su - custom-user' success.log
 grep -Fq 'openclaw onboard --install-daemon' success.log
 if grep -Fq 'config.yml' success.log; then
