@@ -2,26 +2,34 @@
 
 ## Unreleased
 
-- Make both installer entrypoints executable so the documented `./run-playbook.sh` command works after cloning, and refresh the Ansible development checks. Thanks @holgergruenhagen.
-- Keep `~/.openclaw` and `~/.config` private (0700), including on existing installations, so `openclaw onboard --install-daemon` can install the Gateway user service and `openclaw security audit` no longer reports a readable state directory. Thanks @holgergruenhagen.
-- Refresh Node.js patches within the configured NodeSource major and update affected native pnpm 12 installations to 12.15.0 so installer reruns apply the compromised-CA key rejection fixes; retain existing pnpm 10/11 installations.
+## [2.1.0] - 2026-12-05
 
-- Update ansible-lint to 26.10.1 and refresh pinned artifact and GitHub App token actions.
+**Highlights:** Install through the reusable Ansible collection, repair existing installations reliably, and apply security fixes for private state, service-user privileges, and Node.js/pnpm dependencies.
+
+- Add the `openclaw.installer` Ansible collection with reusable roles and deployment playbooks while preserving standalone installation. Thanks @faycalsaid.
+- Make Tailscale installation opt-in through `tailscale_enabled` and support configuring SSH authorized keys through `openclaw_ssh_keys`.
+- Remove the OpenClaw service user from the root-equivalent Docker group, including on existing installations. Thanks @Tonynanra for the report.
+- Keep `~/.openclaw` and `~/.config` private (0700), including on existing installations, so `openclaw onboard --install-daemon` can install the Gateway user service and `openclaw security audit` no longer reports a readable state directory. Thanks @holgergruenhagen.
 - Restrict passwordless journal access to exact OpenClaw log commands, including on existing installations; wider queries require administrator-managed permissions. Thanks @SebTardif.
-- Update ansible-core to 2.21.5 for developer checks and CI.
+- Refresh Node.js patches within the configured NodeSource major and update affected native pnpm 12 installations to 12.15.0 so installer reruns apply the compromised-CA key rejection fixes; retain existing pnpm 10/11 installations.
 - Detect the device after the default route's `dev` token so gateway-less and multipath routes configure Docker isolation correctly, including underscore-prefixed interfaces. Thanks @SebTardif.
 - Check the collection's existing Ansible 2.14 minimum before downloading it, with controller recovery guidance for older distributions. Thanks @SebTardif.
-- Point installer completion instructions to onboarding and remove unused legacy setup scripts.
-- Validate the standalone deployment playbook in CI and correct task-order guidance. Thanks @goutamadwant for the fix and @tosin2013 for the report.
+- Make both installer entrypoints executable so the documented `./run-playbook.sh` command works after cloning, and refresh the Ansible development checks. Thanks @holgergruenhagen.
 - Preserve service-user privilege switching when either installer script is launched as root, and repair existing root-owned development checkouts before updating and building as the service user.
+- Rename the installer, service user, paths, and configuration variables from Clawdbot to OpenClaw.
+- Disable bare-metal macOS installation for security; supported targets are Debian and Ubuntu.
+- Harden installations with scoped sudo, Fail2ban, and automatic security updates.
 - Fix local installation failing after package setup by removing tasks that reference the deleted banner template; run the Docker installer harness in CI.
-- Reuse fresh apt metadata on repeated installations while refreshing immediately when the NodeSource repository is added.
 - Remove unused configuration, service, and banner templates; document the native Gateway and onboarding-owned security configuration accurately. Thanks @tosin2013 for the report.
-- Update the Ansible lint toolchain and GitHub Actions dependencies, with Python 3.14 for CI.
+- Point installer completion instructions to onboarding and remove unused legacy setup scripts.
+- Reuse fresh apt metadata on repeated installations while refreshing immediately when the NodeSource repository is added.
+- Document expected results for post-install security verification and link the checks from setup documentation. Thanks @justinfiore for the report.
+- Validate the standalone deployment playbook in CI and correct task-order guidance. Thanks @goutamadwant for the fix and @tosin2013 for the report.
 - Exclude checkout metadata and local Ansible caches from Docker test images so the harness also works from Git worktrees.
 - Preserve service-user privilege switching in the Docker test harness to avoid recurring pnpm ownership changes.
-- Remove the OpenClaw service user from the root-equivalent Docker group, including on existing installations. Thanks @Tonynanra for the report.
-- Document expected results for post-install security verification and link the checks from setup documentation. Thanks @justinfiore for the report.
+- Update ansible-lint to 26.10.1 and refresh pinned artifact and GitHub App token actions.
+- Update ansible-core to 2.21.5 for developer checks and CI.
+- Update the Ansible lint toolchain and GitHub Actions dependencies, with Python 3.14 for CI.
 
 ## [2.0.0] - 2025-01-09
 
