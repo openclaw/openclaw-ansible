@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Document service-user installation of optional provider CLIs separately from the hardened base role. Thanks @e-minguez (#21).
+
+- Use Node.js 24 LTS by default and reconcile NodeSource repositories on upgrades so current OpenClaw commands run on a supported SQLite runtime, while preserving newer installed majors. (#79)
+
 ## [2.1.0] - 2026-12-05
 
 **Highlights:** Install through the reusable Ansible collection, repair existing installations reliably, and apply security fixes for private state, service-user privileges, and Node.js/pnpm dependencies.

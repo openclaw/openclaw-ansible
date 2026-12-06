@@ -6,6 +6,9 @@ PLAYBOOK_ARGS=(-e ci_test=true --connection=local)
 
 bash tests/run-playbook-output.sh
 
+echo "===> Upgrade from the previous Node.js default"
+ansible-playbook tests/nodejs-upgrade.yml
+
 # --- Step 1: Convergence ---
 echo "===> Step 1: Convergence test"
 bash run-playbook.sh "${PLAYBOOK_ARGS[@]}"
@@ -21,9 +24,6 @@ bash tests/installer-user.sh
 
 echo "===> Existing development checkout upgrade"
 bash tests/development-upgrade.sh
-
-echo "===> Existing Node and native pnpm security upgrade"
-ansible-playbook tests/nodejs-upgrade.yml "${PLAYBOOK_ARGS[@]}"
 
 # --- Step 3: Idempotency ---
 echo "===> Step 3: Idempotency test"

@@ -60,7 +60,7 @@ cd openclaw-ansible
 - Tailscale (mesh VPN)
 - UFW firewall (SSH + Tailscale ports only)
 - Docker CE + Compose V2 (for sandboxes)
-- Node.js 22.x + pnpm
+- Node.js 24.x LTS + pnpm
 - OpenClaw on host (not containerized)
 - Systemd user-service prerequisites (onboarding installs the Gateway service)
 
@@ -88,6 +88,22 @@ This will:
 - Install and start the daemon service
 
 After onboarding, run the [post-install security verification](docs/security.md#verification). The checks confirm that the firewall and SSH protection are active, Docker-published ports remain externally blocked, and OpenClaw only listens on localhost.
+
+### Provider-specific tools
+
+The role installs the shared runtime and OpenClaw. Install additional provider
+CLIs separately as the service user so their package scripts do not run as root.
+For example, if your provider setup requires the Gemini CLI:
+
+```bash
+sudo -iu openclaw
+pnpm add --global @google/gemini-cli
+gemini --version
+```
+
+For repeatable deployments, manage these optional tools in your own follow-up
+playbook and pin the versions you have tested. The base role does not accept
+arbitrary extra APT or npm package lists.
 
 ### Alternative Manual Setup
 
@@ -339,7 +355,7 @@ Edit `roles/openclaw/defaults/main.yml` before running the playbook.
 | `openclaw_repo_url` | `https://github.com/openclaw/openclaw.git` | Git repository (dev mode) |
 | `openclaw_repo_branch` | `main` | Git branch (dev mode) |
 | `tailscale_authkey` | `""` | Tailscale auth key for auto-connect |
-| `nodejs_version` | `22.x` | Node.js version to install |
+| `nodejs_version` | `24.x` | NodeSource release series to install and update |
 
 See [`roles/openclaw/defaults/main.yml`](roles/openclaw/defaults/main.yml) for the complete list.
 

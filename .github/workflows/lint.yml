@@ -49,7 +49,7 @@ jobs:
         run: ansible-galaxy collection install -r requirements.yml
 
       - name: Run ansible-lint
-        run: ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml
+        run: ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml
 
   syntax-check:
     name: Ansible Syntax Check
@@ -76,6 +76,8 @@ jobs:
           ansible-playbook playbooks/deploy.yml --syntax-check
           ansible-playbook tests/docker-group-security.yml --syntax-check
           ansible-playbook tests/sudoers-scope.yml --syntax-check
+          ansible-playbook tests/nodejs-upgrade.yml --syntax-check
+          ansible-playbook tests/nodejs-security-upgrade.yml --syntax-check
 
   install-ansible-version:
     name: Installer Ansible Version

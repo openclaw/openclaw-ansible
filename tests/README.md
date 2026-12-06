@@ -38,10 +38,10 @@ and pnpm against a small local project. It starts with a root-owned checkout and
 build output, verifies the build runs as `openclaw`, and checks that a private
 local file and an external symlink target retain their contents and permissions.
 
-`nodejs-upgrade.yml` restores affected Node 22.23.3 and native pnpm 12.14.0,
+`nodejs-security-upgrade.yml` restores affected Node 22.23.3 and native pnpm 12.14.0,
 reapplies the production runtime tasks, and requires their security patches.
 Run it only as root in a disposable Linux environment using NodeSource 22.x:
-`ansible-playbook tests/nodejs-upgrade.yml`. It deliberately downgrades the test
+`ansible-playbook tests/nodejs-security-upgrade.yml`. It deliberately downgrades the test
 runtimes before checking the upgrade and requires internet access.
 
 ## Files
@@ -104,12 +104,14 @@ The pinned lint tools in `requirements-lint.txt` require Python 3.12 or newer; C
 python -m pip install -r requirements-lint.txt
 ansible-galaxy collection install -r requirements.yml
 yamllint .
-ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml
+ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml
 ansible-playbook playbook.yml --syntax-check
 ansible-playbook playbooks/install.yml --syntax-check
 ansible-playbook playbooks/deploy.yml --syntax-check
 ansible-playbook tests/docker-group-security.yml --syntax-check
 ansible-playbook tests/sudoers-scope.yml --syntax-check
+ansible-playbook tests/nodejs-upgrade.yml --syntax-check
+ansible-playbook tests/nodejs-security-upgrade.yml --syntax-check
 # On a disposable Linux host; creates and removes a test service account:
 ansible-playbook tests/sudoers-scope.yml
 ```
@@ -121,3 +123,5 @@ To add tests for additional distributions:
 2. Run: `bash tests/run-tests.sh <distro>`
 
 The test harness automatically builds the image and runs the test suite.
+
+The Docker harness also verifies Node 22-to-24 upgrades, preservation of newer Node majors, non-mutating runtime dry runs, and SQLite embedded-NUL handling. `tests/nodejs-security-upgrade.yml` separately restores affected Node 22 and pnpm packages and verifies that rerunning the production tasks applies their security patches.
