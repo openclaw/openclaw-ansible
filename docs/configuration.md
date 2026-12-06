@@ -96,6 +96,21 @@ Directly edit `roles/openclaw/defaults/main.yml` before running the playbook.
   -e openclaw_install_mode=development
   ```
 
+#### `openclaw_version`
+- **Type**: String (exact npm version or lowercase dist-tag)
+- **Default**: `latest`
+- **Description**: Release-mode package version, for example `2026.12.3` or `2026.12.3-beta.1`. Dist-tags such as `latest`, `next`, and `beta` resolve on every run. Partial versions, ranges, and wildcard values are rejected.
+
+```bash
+./run-playbook.sh -e openclaw_version=2026.12.3
+```
+
+The role runs the same package installation and verification path for pinned
+versions and dist-tags. Reapplying an unchanged version reports no OpenClaw
+version change. An exact pin also holds back security updates to OpenClaw;
+advance it deliberately after testing. The system Node.js and pnpm update
+policy is separate. This setting has no effect in development mode.
+
 ### Development Mode Settings
 
 These variables only apply when `openclaw_install_mode: development`

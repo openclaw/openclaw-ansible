@@ -1,6 +1,15 @@
 ---
 # Release mode installation - Install via pnpm from npm registry
 
+- name: Validate the requested OpenClaw release
+  ansible.builtin.assert:
+    that:
+      - openclaw_version is string
+      - >-
+        (openclaw_version is match('^[a-z][a-z-]*$') and openclaw_version != 'x')
+        or openclaw_version is match('^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$')
+    fail_msg: "openclaw_version must be an exact X.Y.Z version or lowercase npm dist-tag, such as latest."
+
 - name: Check existing OpenClaw release installation
   ansible.builtin.shell:
     cmd: openclaw --version
@@ -26,9 +35,12 @@
   failed_when: false
 
 - name: Install OpenClaw globally as openclaw user (using pnpm)
-  ansible.builtin.shell:
-    cmd: pnpm install -g openclaw@latest
-    executable: /bin/bash
+  ansible.builtin.command:
+    argv:
+      - pnpm
+      - install
+      - -g
+      - "openclaw@{{ openclaw_version }}"
   become: true
   become_user: "{{ openclaw_user }}"
   environment:
@@ -68,10 +80,10 @@
         ] | join(':')
       }}
     HOME: "{{ openclaw_home }}"
-  register: openclaw_version
+  register: openclaw_installed_version
   changed_when: >-
     openclaw_existing.rc != 0 or
-    openclaw_existing.stdout | default('') != openclaw_version.stdout
+    openclaw_existing.stdout | default('') != openclaw_installed_version.stdout
 
 - name: Ensure pnpm tree ownership after OpenClaw release install
   ansible.builtin.file:
@@ -83,8 +95,8 @@
   changed_when: false
   when: >-
     openclaw_existing.rc != 0 or
-    openclaw_existing.stdout | default('') != openclaw_version.stdout
+    openclaw_existing.stdout | default('') != openclaw_installed_version.stdout
 
 - name: Display installed OpenClaw version (release)
   ansible.builtin.debug:
-    msg: "OpenClaw installed from npm: {{ openclaw_version.stdout }}"
+    msg: "OpenClaw installed from npm: {{ openclaw_installed_version.stdout }}"

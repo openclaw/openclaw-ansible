@@ -1,0 +1,91 @@
+---
+- name: Verify release selection through the production installation tasks
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars:
+    openclaw_user: "{{ ansible_user_id }}"
+  tasks:
+    - name: Create an isolated service home
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: openclaw-release-test-
+      register: release_test_home
+
+    - name: Exercise isolated release selection
+      block:
+        - name: Set the isolated service home
+          ansible.builtin.set_fact:
+            openclaw_home: "{{ release_test_home.path }}"
+
+        - name: Create fake package directories
+          ansible.builtin.file:
+            path: "{{ openclaw_home }}/{{ item }}"
+            state: directory
+            mode: '0700'
+          loop:
+            - .local/bin
+            - .local/share/pnpm
+
+        - name: Install synthetic package commands
+          ansible.builtin.copy:
+            dest: "{{ openclaw_home }}/.local/bin/{{ item }}"
+            mode: '0700'
+            content: |
+              #!/usr/bin/python3
+              import json
+              import os
+              from pathlib import Path
+              import sys
+              home = Path(os.environ['HOME'])
+              if Path(sys.argv[0]).name == 'pnpm':
+                  assert sys.argv[1:3] == ['install', '-g'], sys.argv
+                  assert len(sys.argv) == 4, sys.argv
+                  spec = sys.argv[3]
+                  assert spec.startswith('openclaw@'), spec
+                  version = spec.removeprefix('openclaw@')
+                  if version in ('latest', 'next', 'beta'):
+                      version = '2026.12.3'
+                  (home / 'version').write_text(version)
+                  with (home / 'calls').open('a') as calls:
+                      calls.write(json.dumps(sys.argv[1:]) + '\n')
+              else:
+                  assert sys.argv[1:] == ['--version'], sys.argv
+                  print('OpenClaw ' + (home / 'version').read_text())
+          loop: [pnpm, openclaw]
+
+        - name: Verify exact versions and dist-tags
+          ansible.builtin.include_tasks: openclaw-version-case.yml
+          loop:
+            - { requested: '2026.11.28', expected: '2026.11.28' }
+            - { requested: '2026.11.28', expected: '2026.11.28' }
+            - { requested: '2026.12.3-beta.1', expected: '2026.12.3-beta.1' }
+            - { requested: 'latest', expected: '2026.12.3' }
+            - { requested: 'next', expected: '2026.12.3' }
+          loop_control:
+            loop_var: release_case
+
+        - name: Read command calls before invalid selections
+          ansible.builtin.slurp:
+            src: "{{ openclaw_home }}/calls"
+          register: calls_before_invalid
+
+        - name: Verify invalid releases fail before package execution
+          ansible.builtin.include_tasks: openclaw-version-invalid.yml
+          loop: ['', 'x', '1', '1.2', '1.x', '^1.2.3', 'v1.2.3', 'latest; touch sentinel']
+          loop_control:
+            loop_var: invalid_release
+
+        - name: Read command calls after invalid selections
+          ansible.builtin.slurp:
+            src: "{{ openclaw_home }}/calls"
+          register: calls_after_invalid
+
+        - name: Require no package execution for invalid selections
+          ansible.builtin.assert:
+            that: calls_after_invalid.content == calls_before_invalid.content
+      always:
+        - name: Remove isolated service home
+          ansible.builtin.file:
+            path: "{{ release_test_home.path }}"
+            state: absent

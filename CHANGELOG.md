@@ -2,8 +2,8 @@
 
 ## Unreleased
 
+- Allow release-mode installations to select an exact OpenClaw version or npm dist-tag with `openclaw_version`; keep `latest` as the default and document deliberate security updates for pinned hosts. Thanks @dmoka.
 - Document service-user installation of optional provider CLIs separately from the hardened base role. Thanks @e-minguez (#21).
-
 - Use Node.js 24 LTS by default and reconcile NodeSource repositories on upgrades so current OpenClaw commands run on a supported SQLite runtime, while preserving newer installed majors. (#79)
 
 ## [2.1.0] - 2026-12-05
