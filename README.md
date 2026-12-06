@@ -231,7 +231,8 @@ Alternatively, to run the playbook from your existing project setup, run the pla
 
 ### Release Mode (Default)
 - Installs via `pnpm install -g openclaw@latest`
-- Gets latest stable version from npm registry
+- Gets the latest stable version from npm registry by default
+- Set `-e openclaw_version=2026.12.3` to install an exact tested release
 - Automatic updates via `pnpm install -g openclaw@latest`
 - **Recommended for production**
 
@@ -335,6 +336,7 @@ Edit `roles/openclaw/defaults/main.yml` before running the playbook.
 | `openclaw_user` | `openclaw` | System user name |
 | `openclaw_home` | `/home/openclaw` | User home directory |
 | `openclaw_install_mode` | `release` | `release` or `development` |
+| `openclaw_version` | `latest` | Exact npm version or lowercase dist-tag (release mode) |
 | `openclaw_ssh_keys` | `[]` | List of SSH public keys |
 | `openclaw_repo_url` | `https://github.com/openclaw/openclaw.git` | Git repository (dev mode) |
 | `openclaw_repo_branch` | `main` | Git branch (dev mode) |
