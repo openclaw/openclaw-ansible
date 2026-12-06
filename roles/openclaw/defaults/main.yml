@@ -27,6 +27,9 @@ openclaw_home: /home/openclaw
 # development: Clone repo, build from source, link globally
 openclaw_install_mode: "release"
 
+# Exact npm version or lowercase dist-tag; applies only in release mode.
+openclaw_version: "latest"
+
 # Development mode settings (only used when openclaw_install_mode: development)
 openclaw_repo_url: "https://github.com/openclaw/openclaw.git"
 openclaw_repo_branch: "main"

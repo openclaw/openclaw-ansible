@@ -1,0 +1,20 @@
+---
+- name: Install the requested release through production tasks
+  ansible.builtin.include_tasks: ../roles/openclaw/tasks/openclaw-release.yml
+  vars:
+    openclaw_version: "{{ release_case.requested }}"
+
+- name: Read the installed synthetic package version
+  ansible.builtin.slurp:
+    src: "{{ openclaw_home }}/version"
+  register: release_fixture_version
+
+- name: Require the requested version at the package boundary
+  ansible.builtin.assert:
+    that: release_fixture_version.content | b64decode == release_case.expected
+
+- name: Verify the installed release and unchanged-version reporting
+  ansible.builtin.assert:
+    that:
+      - openclaw_installed_version.stdout == 'OpenClaw ' ~ release_case.expected
+      - openclaw_installed_version.changed == (openclaw_existing.stdout != openclaw_installed_version.stdout)

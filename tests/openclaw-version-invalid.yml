@@ -1,0 +1,23 @@
+---
+- name: Clear the invalid-release rejection flag
+  ansible.builtin.set_fact:
+    release_rejected: false
+
+- name: Attempt an invalid release
+  block:
+    - name: Run production release tasks with invalid selection
+      ansible.builtin.include_tasks: ../roles/openclaw/tasks/openclaw-release.yml
+      vars:
+        openclaw_version: "{{ invalid_release }}"
+  rescue:
+    - name: Require the release validation failure
+      ansible.builtin.assert:
+        that: ansible_failed_task.name == 'Validate the requested OpenClaw release'
+
+    - name: Record validation rejection
+      ansible.builtin.set_fact:
+        release_rejected: true
+
+- name: Require invalid release rejection
+  ansible.builtin.assert:
+    that: release_rejected

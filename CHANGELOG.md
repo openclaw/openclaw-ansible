@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow release-mode installations to select an exact OpenClaw version or npm dist-tag with `openclaw_version`; keep `latest` as the default and document deliberate security updates for pinned hosts. Thanks @dmoka.
+
 ## [2.1.0] - 2026-12-05
 
 **Highlights:** Install through the reusable Ansible collection, repair existing installations reliably, and apply security fixes for private state, service-user privileges, and Node.js/pnpm dependencies.
