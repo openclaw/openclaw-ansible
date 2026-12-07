@@ -159,6 +159,10 @@ Clean lifecycle, auto-start, logging integration.
 - **IPv6**: Disabled in Docker. Review if your network uses IPv6.
 - **curl | bash**: Inherent risks. For production, clone and audit first.
 
+## Pull Requests
+
+- Keep **Allow edits from maintainers** enabled so maintainers can help update the branch when needed.
+
 ## Making Changes
 
 ### Adding a New Task
