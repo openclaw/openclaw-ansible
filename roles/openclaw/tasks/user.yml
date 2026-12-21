@@ -112,7 +112,7 @@
       # daemon-reload affects all units (required after service file changes)
       {{ openclaw_user }} ALL=(ALL) NOPASSWD: /usr/bin/systemctl daemon-reload
 
-      {% if openclaw_vpn_provider == 'tailscale' %}
+      {% if (openclaw_vpn_provider | default('')) == 'tailscale' %}
       # Tailscale - read-only diagnostics only
       {{ openclaw_user }} ALL=(ALL) NOPASSWD: /usr/bin/tailscale status
       {{ openclaw_user }} ALL=(ALL) NOPASSWD: /usr/bin/tailscale ip *
