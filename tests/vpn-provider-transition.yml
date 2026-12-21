@@ -1041,6 +1041,11 @@
     openclaw_selected_vpn_ready: true
 
   tasks:
+    - name: Mark the replacement ready for this SSH session
+      ansible.builtin.set_fact:
+        openclaw_vpn_provider: netbird
+        openclaw_selected_vpn_ready: true
+
     - name: Put a fixture address on the Tailscale interface
       ansible.builtin.command:
         argv: [ip, addr, replace, 100.64.1.2/32, dev, tailscale0]
@@ -1060,6 +1065,7 @@
     - name: Assert the VPN that carries SSH stays active
       ansible.builtin.assert:
         that:
+          - not (openclaw_tailscale_retirement_allowed | bool)
           - tailscale_while_ssh_uses_it.rc == 0
           - ansible_facts.services['tailscaled.service'].status == 'enabled'
 
@@ -1076,6 +1082,11 @@
     openclaw_selected_vpn_ready: true
 
   tasks:
+    - name: Mark the replacement ready for an independent address
+      ansible.builtin.set_fact:
+        openclaw_vpn_provider: netbird
+        openclaw_selected_vpn_ready: true
+
     - name: Reconcile after SSH uses an address outside that VPN
       ansible.builtin.include_role:
         name: openclaw
@@ -1089,4 +1100,6 @@
 
     - name: Assert an independent management address may retire Tailscale
       ansible.builtin.assert:
-        that: tailscale_after_independent_ssh.rc != 0
+        that:
+          - openclaw_tailscale_retirement_allowed | bool
+          - tailscale_after_independent_ssh.rc != 0
