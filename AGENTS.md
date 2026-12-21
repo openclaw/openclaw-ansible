@@ -1,196 +1,68 @@
-# Agent Guidelines
+# Installer guidelines
 
-## Project Overview
+This collection provisions Debian and Ubuntu hosts. Bare-metal macOS is disabled.
+Keep the one-command bootstrap, standalone playbooks and collection entrypoints working.
 
-Ansible playbook for automated, hardened OpenClaw installation on Debian/Ubuntu systems.
+## Runtime and ownership
 
-## Key Principles
+- Follow [the role task order](docs/architecture.md#ansible-task-order).
+  Install Docker before configuring its daemon and firewall. Keep
+  `docker-security.yml` inside `docker-linux.yml` to remove legacy Docker
+  group access without disturbing other supplementary groups.
+- Run system tasks as root. Use task-level `become_user` for checkout,
+  package installation, builds and CLI checks. Preserve this separation
+  when the installer itself runs as root.
+- Onboarding owns the Gateway configuration and systemd user service.
+  See [architecture](docs/architecture.md) for paths and ownership.
+  Protect the service user's state and configuration directories with mode
+  0700. Keep sudo permissions scoped and validate the generated policy.
+- Keep fail2ban and unattended security upgrades enabled. Protect tasks
+  handling authentication keys with `no_log: true`.
 
-1. **Security First**: Install Docker before configuring its firewall isolation
-2. **One Command Install**: `curl | bash` should work out of the box
-3. **Localhost Only**: All container ports bind to 127.0.0.1
-4. **Defense in Depth**: UFW + DOCKER-USER + localhost binding + non-root container
+## Docker and firewall
 
-## Critical Components
+- Keep Docker's iptables integration enabled. Docker-published ports can
+  bypass UFW. The DOCKER-USER rules in `/etc/ufw/after.rules` must use the
+  detected external interface. Preserve SSH access while changing rules.
+- Bind published ports to loopback using `127.0.0.1:HOST_PORT:CONTAINER_PORT`.
+  The Gateway runs on the host. Docker is available for sandbox workloads.
+- Use non-root container users, application health checks and multi-stage
+  builds where appropriate. Use Docker Compose V2 and omit the obsolete
+  Compose file version field. If adding Compose tasks, use
+  `community.docker.docker_compose_v2` and declare its collection.
 
-### Task Order
-Docker must be installed **before** firewall configuration.
+## Changes and verification
 
-Task order in `roles/openclaw/tasks/main.yml`:
-```yaml
-- system-tools.yml     # Base system packages
-- tailscale-linux.yml  # VPN setup (when enabled)
-- user.yml             # Create system user
-- docker-linux.yml     # Install Docker and include docker-security.yml
-- firewall-linux.yml   # Configure UFW + daemon.json (needs /etc/docker to exist)
-- nodejs.yml           # Node.js + pnpm
-- openclaw.yml         # OpenClaw setup
-```
+Use fully qualified module names, loops for repeated tasks and variables
+for configurable paths and ports. Keep templates simple and document
+security decisions. Keep collection dependencies in sync in `requirements.yml`
+and `galaxy.yml`.
 
-Reason: `firewall-linux.yml` writes `/etc/docker/daemon.json` and restarts Docker service.
-`docker-security.yml` is nested under `docker-linux.yml`, not included directly from `main.yml`.
-
-### DOCKER-USER Chain
-Located in `/etc/ufw/after.rules`. Uses dynamic interface detection (not hardcoded `eth0`).
-
-**Never** use `iptables: false` in Docker daemon config - this would break container networking.
-
-### Port Binding
-Always use `127.0.0.1:HOST_PORT:CONTAINER_PORT` in docker-compose.yml, never `HOST_PORT:CONTAINER_PORT`.
-
-## Code Style
-
-### Ansible
-- Use loops instead of repeated tasks
-- No `become_user` (playbook already runs as root)
-- Use `community.docker.docker_compose_v2` (not deprecated `docker_compose`)
-- Always specify collections in `requirements.yml`
-
-### Docker
-- Multi-stage builds if needed
-- USER directive for non-root
-- Proper healthchecks (test the app, not just Node)
-- Use `docker compose` (V2) not `docker-compose` (V1)
-- No `version:` in compose files
-
-### Templates
-- Use variables for all paths/ports
-- Add comments explaining security decisions
-- Keep jinja2 logic simple
-
-## Testing Checklist
-
-Before committing changes:
+Run the [lint and syntax checks](tests/README.md#lint-and-syntax-checks).
+On a disposable Linux test host, check the playbook in dry-run mode before
+applying it. Run the Docker harness to verify installation, service-account
+ownership, upgrades and idempotency.
 
 ```bash
-# 1. Syntax check
 ansible-playbook playbook.yml --syntax-check
-
-# 2. Dry run
 ansible-playbook playbook.yml --check
-
-# 3. Full install (on test VM)
-curl -fsSL https://raw.githubusercontent.com/.../install.sh | bash
-
-# 4. Verify security
-sudo ufw status verbose
-sudo iptables -L DOCKER-USER -n
-sudo ss -tlnp  # Only SSH + localhost should listen
-
-# 5. External port scan
-nmap -p- TEST_SERVER_IP  # Only port 22 should be open
-
-# 6. Test isolation
-sudo docker run -p 80:80 nginx
-curl http://TEST_SERVER_IP:80  # Should fail
-curl http://localhost:80        # Should work
+bash tests/run-tests.sh
 ```
 
-## Common Mistakes to Avoid
+The Docker harness skips kernel and systemd operations. For a full
+installation use a disposable VM and the [installation guide](docs/installation.md).
+After onboarding, complete [security verification](docs/security.md#verification),
+including the external checks. For firewall changes, run the separate
+[route test](tests/README.md#ci-test-mode) and update the security guide.
+Changes to `daemon.json.j2` notify the Docker restart handler. Verify container
+networking and DOCKER-USER isolation again after restart.
 
-1. ❌ Configuring the firewall before installing Docker
-2. ❌ Using `0.0.0.0` port binding
-3. ❌ Hardcoding network interface names (use dynamic detection)
-4. ❌ Setting `iptables: false` in Docker daemon
-5. ❌ Running container as root
-6. ❌ Using deprecated `docker-compose` (V1)
-7. ❌ Forgetting to add collections to requirements.yml
+Keep documentation concise. Update the changelog for user-facing changes,
+preserve semantic versioning and follow [the release procedure](RELEASING.md)
+for authorized releases. Keep **Allow edits from maintainers** enabled on PRs.
 
-## Documentation
+## Support
 
-### User-Facing
-- **README.md**: Installation, quick start, basic management
-- **docs/**: Technical details, architecture, troubleshooting
-
-### Developer-Facing
-- **AGENTS.md**: This file - guidelines for AI agents/contributors
-- Code comments: Explain *why*, not *what*
-
-Keep docs concise. No progress logs, no refactoring summaries.
-
-## File Locations
-
-### Host System
-```
-/opt/openclaw/              # Installation files
-/home/openclaw/.openclaw/   # Config and data
-/etc/systemd/system/openclaw.service
-/etc/docker/daemon.json
-/etc/ufw/after.rules
-```
-
-### Repository
-```
-roles/openclaw/
-├── tasks/       # Ansible tasks (order matters!)
-├── templates/   # Jinja2 configs
-├── defaults/    # Variables
-└── handlers/    # Service restart handlers
-
-docs/            # Technical documentation (frontmatter format)
-requirements.yml # Ansible Galaxy collections
-```
-
-## Security Notes
-
-### Why UFW + DOCKER-USER?
-Docker bypasses UFW by default. DOCKER-USER chain is evaluated first, allowing us to block before Docker sees the traffic.
-
-### Why Fail2ban?
-SSH is exposed to the internet. Fail2ban automatically bans IPs after 5 failed attempts for 1 hour.
-
-### Why Unattended-Upgrades?
-Security patches should be applied promptly. Automatic security-only updates reduce vulnerability windows.
-
-### Why Scoped Sudo?
-The openclaw user only needs to manage its own service and Tailscale. Full root access would be dangerous if the app is compromised.
-
-### Why Localhost Binding?
-Defense in depth. If DOCKER-USER fails, localhost binding prevents external access.
-
-### Why Non-Root Container?
-Least privilege. Limits damage if container is compromised.
-
-### Why Systemd?
-Clean lifecycle, auto-start, logging integration.
-
-### Known Limitations
-- **macOS**: Incomplete support (no launchd, basic firewall). Test thoroughly.
-- **IPv6**: Disabled in Docker. Review if your network uses IPv6.
-- **curl | bash**: Inherent risks. For production, clone and audit first.
-
-## Pull Requests
-
-- Keep **Allow edits from maintainers** enabled so maintainers can help update the branch when needed.
-
-## Making Changes
-
-### Adding a New Task
-1. Add to appropriate file in `roles/openclaw/tasks/`
-2. Update main.yml if new task file
-3. Test with `--check` first
-4. Verify idempotency (can run multiple times safely)
-
-### Changing Firewall Rules
-1. Test on disposable VM first
-2. Always keep SSH accessible
-3. Update `docs/security.md` with changes
-4. Verify with external port scan
-
-### Updating Docker Config
-1. Changes to `daemon.json.j2` trigger Docker restart (via handler)
-2. Test container networking after restart
-3. Verify DOCKER-USER chain still works
-
-## Version Management
-
-- Use semantic versioning for releases
-- Tag releases in git
-- Update CHANGELOG.md with user-facing changes
-- No version numbers in code (use git tags)
-
-## Support Channels
-
-- Official OpenClaw support for installation, setup, and usage: https://community.openclaw.ai/
-- Reproducible OpenClaw bugs: https://github.com/openclaw/openclaw/issues
-- Reproducible installer bugs: https://github.com/openclaw/openclaw-ansible/issues
+- [Installation, setup and usage](https://community.openclaw.ai/)
+- [OpenClaw bugs](https://github.com/openclaw/openclaw/issues)
+- [Installer bugs](https://github.com/openclaw/openclaw-ansible/issues)
