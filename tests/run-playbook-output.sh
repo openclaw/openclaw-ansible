@@ -24,6 +24,10 @@ cd "$TEST_DIR"
 "$REPO_DIR/run-playbook.sh" -e openclaw_user=custom-user > success.log
 grep -Fq 'sudo su - custom-user' success.log
 grep -Fq 'openclaw onboard --install-daemon' success.log
+for flag in -e --extra-vars; do
+    "$REPO_DIR/run-playbook.sh" "$flag" openclaw_user=first "$flag=ci_test=true openclaw_user=second" > override.log
+    grep -Fq 'sudo su - second' override.log
+done
 if grep -Fq 'config.yml' success.log; then
     echo 'Completion instructions still reference the retired configuration file.' >&2
     exit 1

@@ -9,12 +9,10 @@ bash tests/run-playbook-output.sh
 echo "===> Upgrade from the previous Node.js default"
 ansible-playbook tests/nodejs-upgrade.yml
 
-# --- Step 1: Convergence ---
 echo "===> Step 1: Convergence test"
 bash run-playbook.sh "${PLAYBOOK_ARGS[@]}"
 echo "===> Convergence: PASSED"
 
-# --- Step 2: Verification ---
 echo "===> Step 2: Verification"
 ansible-playbook tests/verify.yml "${PLAYBOOK_ARGS[@]}"
 echo "===> Verification: PASSED"
@@ -25,20 +23,20 @@ bash tests/installer-user.sh
 echo "===> Existing development checkout upgrade"
 bash tests/development-upgrade.sh
 
-# --- Step 3: Idempotency ---
 echo "===> Step 3: Idempotency test"
 # A later APT cache timestamp must not make an unchanged runtime report a change.
 sleep 2
-IDEMPOTENCY_OUT=$(ansible-playbook playbook.yml "${PLAYBOOK_ARGS[@]}" 2>&1)
-echo "$IDEMPOTENCY_OUT"
-
-CHANGED=$(echo "$IDEMPOTENCY_OUT" | tail -n 5 | grep -oP 'changed=\K[0-9]+' | head -1)
-if [ "${CHANGED:-1}" -eq 0 ]; then
-  echo "===> Idempotency: PASSED (0 changed)"
-else
-  echo "===> Idempotency: FAILED (changed=$CHANGED)"
+if ! IDEMPOTENCY_OUT=$(ANSIBLE_FORCE_COLOR=0 ansible-playbook playbook.yml "${PLAYBOOK_ARGS[@]}" 2>&1); then
+  echo "$IDEMPOTENCY_OUT" >&2
   exit 1
 fi
+echo "$IDEMPOTENCY_OUT"
+
+if ! grep -Eq '^localhost[[:space:]]+: .*changed=0[[:space:]]' <<< "$IDEMPOTENCY_OUT"; then
+  echo "===> Idempotency: FAILED (expected changed=0)"
+  exit 1
+fi
+echo "===> Idempotency: PASSED (0 changed)"
 
 echo ""
 echo "===> All tests passed"

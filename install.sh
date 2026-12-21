@@ -1,22 +1,13 @@
 #!/bin/bash
 set -e
 
-# OpenClaw Ansible Installer
-# This script installs Ansible if needed and runs the OpenClaw playbook via Ansible Galaxy
-
-# Enable 256 colors
 export TERM=xterm-256color
-
-# Force color support
-if [ -z "$COLORTERM" ]; then
-    export COLORTERM=truecolor
-fi
+export COLORTERM="${COLORTERM:-truecolor}"
 
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Collection requires ansible-core >=2.14 (meta/runtime.yml). Distro apt
@@ -27,19 +18,14 @@ MIN_ANSIBLE_CORE="2.14.0"
 ansible_core_version_from_banner() {
     local banner="$1"
     local major="" minor="" patch="" suffix=""
-    if [[ "$banner" =~ \[core[[:space:]]+([0-9]+)\.([0-9]+)(\.([0-9]+))?([^][:space:]]*) ]]; then
-        major="${BASH_REMATCH[1]}"
-        minor="${BASH_REMATCH[2]}"
-        patch="${BASH_REMATCH[4]:-0}"
-        suffix="${BASH_REMATCH[5]}"
-    elif [[ "$banner" =~ ansible-playbook[[:space:]]+([0-9]+)\.([0-9]+)(\.([0-9]+))?([^[:space:]]*) ]]; then
-        major="${BASH_REMATCH[1]}"
-        minor="${BASH_REMATCH[2]}"
-        patch="${BASH_REMATCH[4]:-0}"
-        suffix="${BASH_REMATCH[5]}"
-    else
+    if ! [[ "$banner" =~ \[core[[:space:]]+([0-9]+)\.([0-9]+)(\.([0-9]+))?([^][:space:]]*) ]] &&
+       ! [[ "$banner" =~ ansible-playbook[[:space:]]+([0-9]+)\.([0-9]+)(\.([0-9]+))?([^[:space:]]*) ]]; then
         return 1
     fi
+    major="${BASH_REMATCH[1]}"
+    minor="${BASH_REMATCH[2]}"
+    patch="${BASH_REMATCH[4]:-0}"
+    suffix="${BASH_REMATCH[5]}"
     # requires_ansible >=2.14.0 rejects rc/dev/alpha/beta. A post-release is still final.
     if [[ -n "$suffix" && ! "$suffix" =~ ^\.?post[0-9]*$ ]]; then
         return 2
@@ -73,10 +59,7 @@ require_ansible_core() {
         exit 1
     fi
     first_line="${banner%%$'\n'*}"
-    if ! version="$(ansible_core_version_from_banner "$banner")"; then
-        version=""
-    fi
-    if [ -z "$version" ] || ! version_ge "$version" "$MIN_ANSIBLE_CORE"; then
+    if ! version="$(ansible_core_version_from_banner "$banner")" || ! version_ge "$version" "$MIN_ANSIBLE_CORE"; then
         echo -e "${RED}Error: ansible-playbook must report a supported final ansible-core ${MIN_ANSIBLE_CORE}+ version.${NC}"
         echo -e "${RED}  Found: ${first_line}${NC}"
         echo -e "${RED}  This collection requires ansible-core ${MIN_ANSIBLE_CORE}+ (meta/runtime.yml).${NC}"
@@ -96,7 +79,6 @@ echo -e "${GREEN}║   OpenClaw Ansible Installer           ║${NC}"
 echo -e "${GREEN}╚════════════════════════════════════════╝${NC}"
 echo ""
 
-# Detect operating system
 if command -v apt-get &> /dev/null; then
     echo -e "${GREEN}✓ Detected: Debian/Ubuntu Linux${NC}"
 else
@@ -105,7 +87,6 @@ else
     exit 1
 fi
 
-# Check if running as root or with sudo access
 ANSIBLE_ARGS=()
 if [ "$EUID" -eq 0 ]; then
     echo -e "${GREEN}Running as root.${NC}"
@@ -121,7 +102,6 @@ fi
 
 echo -e "${GREEN}[1/3] Checking prerequisites...${NC}"
 
-# Check if Ansible is installed
 if ! command -v ansible-playbook &> /dev/null; then
     echo -e "${YELLOW}Ansible not found. Installing Ansible and git...${NC}"
     $SUDO apt-get update -qq
@@ -143,8 +123,8 @@ require_ansible_core
 
 echo -e "${GREEN}[2/3] Installing OpenClaw collection...${NC}"
 
-# Create temporary requirements file
 REQUIREMENTS_FILE=$(mktemp)
+trap 'rm -f "$REQUIREMENTS_FILE"' EXIT
 cat > "$REQUIREMENTS_FILE" << EOF
 ---
 collections:
@@ -153,7 +133,6 @@ collections:
     version: main
 EOF
 
-# Install collection
 ansible-galaxy collection install -r "$REQUIREMENTS_FILE" --force
 
 echo -e "${GREEN}✓ Collection installed${NC}"
@@ -164,9 +143,5 @@ if [ "$EUID" -ne 0 ]; then
 fi
 echo ""
 
-# Run the playbook
 # Keep task-level become_user active even when the installer runs as root.
 ansible-playbook openclaw.installer.install "${ANSIBLE_ARGS[@]}" "$@"
-
-# Cleanup
-rm -f "$REQUIREMENTS_FILE"

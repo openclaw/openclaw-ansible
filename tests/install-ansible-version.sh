@@ -1,129 +1,67 @@
 #!/usr/bin/env bash
-# Drive install.sh with a mocked ansible-playbook so old controllers fail
-# closed and ansible-core 2.14+ is accepted.
+# Run the bootstrap against real controller banner formats without installing anything.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INSTALL_SH="${ROOT}/install.sh"
-WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/openclaw-ansible-ver.XXXXXX")"
+WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
+export PATH="$WORKDIR:$PATH"
+unset ANSIBLE_EXTRA_VARS
 
-BIN="${WORKDIR}/bin"
-mkdir -p "$BIN"
-
-failures=0
-
-write_exec() {
-    local path="$1"
-    cat >"$path"
-    chmod +x "$path"
-}
-
-write_ansible_playbook() {
-    local version_banner="$1"
-    write_exec "${BIN}/ansible-playbook" <<EOF
+cat > "$WORKDIR/ansible-playbook" <<'SH'
 #!/usr/bin/env bash
-if [[ " \$* " == *" --version "* ]] || [[ "\$1" == "--version" ]]; then
-    printf '%s\n' $(printf '%q' "$version_banner")
-    printf '  config file = None\n'
-    exit 0
+if [[ $1 == --version ]]; then
+    printf '%s\n  config file = None\n' "$BANNER"
+else
+    printf 'playbook invoked: %s\n' "$*"
+    exit "${PLAYBOOK_EXIT:-0}"
 fi
-printf 'playbook invoked: %s\n' "\$*"
-exit 0
-EOF
-}
-
-write_support_bins() {
-    write_exec "${BIN}/apt-get" <<'EOF'
+SH
+cat > "$WORKDIR/apt-get" <<'SH'
 #!/usr/bin/env bash
-printf 'unexpected apt-get: %s\n' "$*" >&2
+echo "unexpected apt-get: $*" >&2
 exit 42
-EOF
-    write_exec "${BIN}/sudo" <<'EOF'
+SH
+cat > "$WORKDIR/sudo" <<'SH'
 #!/usr/bin/env bash
 exec "$@"
-EOF
-    write_exec "${BIN}/ansible-galaxy" <<'EOF'
+SH
+cat > "$WORKDIR/ansible-galaxy" <<'SH'
 #!/usr/bin/env bash
-printf 'galaxy mocked: %s\n' "$*"
-exit 0
-EOF
-}
+echo "galaxy mocked: $*"
+SH
+chmod +x "$WORKDIR"/{ansible-playbook,apt-get,sudo,ansible-galaxy}
 
-run_install() {
-    local banner="$1"
-    write_support_bins
-    write_ansible_playbook "$banner"
-    env -u ANSIBLE_EXTRA_VARS \
-        PATH="${BIN}:${PATH}" \
-        bash "$INSTALL_SH" 2>&1
-}
-
-expect_reject() {
-    local name="$1"
-    local banner="$2"
-    local out rc
-    set +e
-    out="$(run_install "$banner")"
-    rc=$?
-    set -e
-    if [ "$rc" -eq 0 ]; then
-        printf 'FAIL %s: expected install.sh to reject %s (exit 0)\n' "$name" "$banner" >&2
-        printf '%s\n' "$out" >&2
-        failures=$((failures + 1))
-        return
+check_banner() {
+    local banner=$1 expected=$2 out rc=0
+    out=$(BANNER="$banner" bash "$ROOT/install.sh" 2>&1) || rc=$?
+    if [[ $rc == "$expected" ]]; then
+        if [[ $expected == 0 && $out == *'galaxy mocked:'* && $out == *'playbook invoked:'* ]]; then
+            return
+        fi
+        if [[ $expected == 1 && $out == *'ansible-core 2.14'* &&
+              $out != *'galaxy mocked:'* && $out != *'playbook invoked:'* ]]; then
+            return
+        fi
     fi
-    if ! printf '%s\n' "$out" | grep -q 'ansible-core 2.14'; then
-        printf 'FAIL %s: missing ansible-core 2.14 error\n' "$name" >&2
-        printf '%s\n' "$out" >&2
-        failures=$((failures + 1))
-        return
-    fi
-    if printf '%s\n' "$out" | grep -Eq 'playbook invoked:|galaxy mocked:'; then
-        printf 'FAIL %s: collection or playbook ran after version reject\n' "$name" >&2
-        printf '%s\n' "$out" >&2
-        failures=$((failures + 1))
-        return
-    fi
-    printf 'OK   %s (exit %s)\n' "$name" "$rc"
-}
-
-expect_accept() {
-    local name="$1"
-    local banner="$2"
-    local out rc
-    set +e
-    out="$(run_install "$banner")"
-    rc=$?
-    set -e
-    if [ "$rc" -ne 0 ]; then
-        printf 'FAIL %s: expected install.sh to accept %s (exit %s)\n' "$name" "$banner" "$rc" >&2
-        printf '%s\n' "$out" >&2
-        failures=$((failures + 1))
-        return
-    fi
-    if ! printf '%s\n' "$out" | grep -q 'playbook invoked:'; then
-        printf 'FAIL %s: playbook did not run after version accept\n' "$name" >&2
-        printf '%s\n' "$out" >&2
-        failures=$((failures + 1))
-        return
-    fi
-    printf 'OK   %s (exit %s)\n' "$name" "$rc"
-}
-
-expect_reject "ubuntu-2204-ansible-2.10" "ansible-playbook 2.10.8"
-expect_reject "ubuntu-2204-core-2.12" "ansible-playbook [core 2.12.0]"
-expect_reject "debian-11-ansible-2.10" "ansible-playbook 2.10.17"
-expect_reject "unparseable-banner" "ansible-playbook (devel build)"
-expect_reject "core-2.14.0rc1" "ansible-playbook [core 2.14.0rc1]"
-expect_reject "core-2.14.0.dev0" "ansible-playbook [core 2.14.0.dev0]"
-expect_accept "exact-core-2.14.0" "ansible-playbook [core 2.14.0]"
-expect_accept "core-2.14.0.post1" "ansible-playbook [core 2.14.0.post1]"
-expect_accept "ubuntu-2404-core-2.16" "ansible-playbook [core 2.16.3]"
-
-if [ "$failures" -ne 0 ]; then
-    printf '\n%s check(s) failed\n' "$failures" >&2
+    printf 'Unexpected result for %s (exit %s)\n%s\n' "$banner" "$rc" "$out" >&2
     exit 1
-fi
+}
 
-printf '\nAll ansible-playbook version checks passed\n'
+check_banner 'ansible-playbook 2.10.8' 1
+check_banner 'ansible-playbook [core 2.12.0]' 1
+check_banner 'ansible-playbook (devel build)' 1
+check_banner 'ansible-playbook [core 2.14.0rc1]' 1
+check_banner 'ansible-playbook [core 2.14.0.dev0]' 1
+check_banner 'ansible-playbook [core 2.14.0]' 0
+check_banner 'ansible-playbook [core 2.14.0.post1]' 0
+check_banner 'ansible-playbook [core 2.16.3]' 0
+check_banner 'ansible-playbook 2.14' 0
+
+# Preserve a failed playbook's exit code and remove its temporary requirements.
+mkdir "$WORKDIR/tmp"
+rc=0
+TMPDIR="$WORKDIR/tmp" BANNER='ansible-playbook [core 2.14.0]' PLAYBOOK_EXIT=42 \
+    bash "$ROOT/install.sh" > "$WORKDIR/output" 2>&1 || rc=$?
+[[ $rc == 42 && -z $(ls -A "$WORKDIR/tmp") ]]
+echo 'All ansible-playbook version checks passed'

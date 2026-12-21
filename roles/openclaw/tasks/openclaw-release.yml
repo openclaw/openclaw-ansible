@@ -1,5 +1,4 @@
 ---
-# Release mode installation - Install via pnpm from npm registry
 
 - name: Validate the requested OpenClaw release
   ansible.builtin.assert:
@@ -10,13 +9,11 @@
         or openclaw_version is match('^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$')
     fail_msg: "openclaw_version must be an exact X.Y.Z version or lowercase npm dist-tag, such as latest."
 
-- name: Check existing OpenClaw release installation
-  ansible.builtin.shell:
-    cmd: openclaw --version
-    executable: /bin/bash
+- name: Install and verify the release as the service user
   become: true
   become_user: "{{ openclaw_user }}"
   environment:
+    HOME: "{{ openclaw_home }}"
     PNPM_HOME: "{{ openclaw_home }}/.local/share/pnpm"
     PATH: >-
       {{
@@ -29,61 +26,28 @@
           '/bin'
         ] | join(':')
       }}
-    HOME: "{{ openclaw_home }}"
-  register: openclaw_existing
-  changed_when: false
-  failed_when: false
+  block:
+    - name: Check existing OpenClaw release installation
+      ansible.builtin.command: openclaw --version
+      register: openclaw_existing
+      changed_when: false
+      failed_when: false
 
-- name: Install OpenClaw globally as openclaw user (using pnpm)
-  ansible.builtin.command:
-    argv:
-      - pnpm
-      - install
-      - -g
-      - "openclaw@{{ openclaw_version }}"
-  become: true
-  become_user: "{{ openclaw_user }}"
-  environment:
-    PNPM_HOME: "{{ openclaw_home }}/.local/share/pnpm"
-    PATH: >-
-      {{
-        [
-          openclaw_home ~ '/.local/bin',
-          openclaw_home ~ '/.local/share/pnpm/bin',
-          openclaw_home ~ '/.local/share/pnpm',
-          '/usr/local/bin',
-          '/usr/bin',
-          '/bin'
-        ] | join(':')
-      }}
-    HOME: "{{ openclaw_home }}"
-  register: openclaw_install
-  changed_when: false
+    - name: Install OpenClaw globally with pnpm
+      ansible.builtin.command:
+        argv:
+          - pnpm
+          - install
+          - -g
+          - "openclaw@{{ openclaw_version }}"
+      changed_when: false
 
-- name: Verify openclaw installation
-  ansible.builtin.shell:
-    cmd: openclaw --version
-    executable: /bin/bash
-  become: true
-  become_user: "{{ openclaw_user }}"
-  environment:
-    PNPM_HOME: "{{ openclaw_home }}/.local/share/pnpm"
-    PATH: >-
-      {{
-        [
-          openclaw_home ~ '/.local/bin',
-          openclaw_home ~ '/.local/share/pnpm/bin',
-          openclaw_home ~ '/.local/share/pnpm',
-          '/usr/local/bin',
-          '/usr/bin',
-          '/bin'
-        ] | join(':')
-      }}
-    HOME: "{{ openclaw_home }}"
-  register: openclaw_installed_version
-  changed_when: >-
-    openclaw_existing.rc != 0 or
-    openclaw_existing.stdout | default('') != openclaw_installed_version.stdout
+    - name: Verify openclaw installation
+      ansible.builtin.command: openclaw --version
+      register: openclaw_installed_version
+      changed_when: &openclaw_version_changed >-
+        openclaw_existing.rc != 0 or
+        openclaw_existing.stdout | default('') != openclaw_installed_version.stdout
 
 - name: Ensure pnpm tree ownership after OpenClaw release install
   ansible.builtin.file:
@@ -93,9 +57,7 @@
     group: "{{ openclaw_user }}"
     recurse: true
   changed_when: false
-  when: >-
-    openclaw_existing.rc != 0 or
-    openclaw_existing.stdout | default('') != openclaw_installed_version.stdout
+  when: *openclaw_version_changed
 
 - name: Display installed OpenClaw version (release)
   ansible.builtin.debug:
