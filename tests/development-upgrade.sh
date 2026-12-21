@@ -69,8 +69,10 @@ json.dump({
     "openclaw_repo_branch": "main",
 }, sys.stdout)
 PY
-ANSIBLE_ROLES_PATH="$REPO_DIR/roles" ansible-playbook "$TEST_DIR/playbook.yml" -e "@$TEST_DIR/vars.json"
+export ANSIBLE_ROLES_PATH="$REPO_DIR/roles"
+ansible-playbook "$TEST_DIR/playbook.yml" -e "@$TEST_DIR/vars.json"
 
+test "$(readlink "$TEST_DIR/home/.local/bin/openclaw")" = "$DEV_REPO/openclaw.sh"
 test "$(cat "$DEV_REPO/dist/build-user")" = openclaw
 test "$(stat -c %U "$DEV_REPO/.git/config")" = openclaw
 test "$(cat "$DEV_REPO/notes.txt")" = 'keep my local notes'
@@ -80,3 +82,14 @@ test "$(stat -c %U "$TEST_DIR/outside")" = root
 test "$(stat -c %a "$TEST_DIR/outside")" = 600
 test "$(cat "$TEST_DIR/outside")" = 'outside checkout'
 echo '===> Development upgrade: PASSED (unprivileged build, local files preserved, symlink target untouched)'
+
+# Exercise an initial clone and package.json's single-string bin form.
+sudo -u openclaw sed -i 's/{"openclaw": "openclaw.sh"}/"openclaw.sh"/' "$TEST_DIR/source/package.json"
+sudo -u openclaw git -C "$TEST_DIR/source" -c user.name=Fixture -c user.email=fixture@example.invalid commit -am 'Use string bin'
+fresh="$TEST_DIR/fresh"
+mkdir -p "$fresh/.local/bin"
+chown -R openclaw:openclaw "$fresh"
+ansible-playbook "$TEST_DIR/playbook.yml" -e "@$TEST_DIR/vars.json" -e "openclaw_home=$fresh"
+test "$(readlink "$fresh/.local/bin/openclaw")" = "$fresh/code/openclaw/openclaw.sh"
+test "$(cat "$fresh/code/openclaw/dist/build-user")" = openclaw
+echo '===> Fresh development clone: PASSED'

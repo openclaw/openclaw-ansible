@@ -1,5 +1,4 @@
 ---
-# Development mode installation - Clone repo, build from source, link globally
 
 - name: Create code directory
   ansible.builtin.file:
@@ -26,64 +25,45 @@
     follow: false
   when: openclaw_repo_exists.stat.exists
 
-- name: Clone openclaw repository
+- name: Clone or update the OpenClaw repository
   ansible.builtin.git:
     repo: "{{ openclaw_repo_url }}"
     dest: "{{ openclaw_repo_dir }}"
     version: "{{ openclaw_repo_branch }}"
-    update: true
   become: true
   become_user: "{{ openclaw_user }}"
-  when: not openclaw_repo_exists.stat.exists
-
-- name: Pull latest changes if repo exists
-  ansible.builtin.git:
-    repo: "{{ openclaw_repo_url }}"
-    dest: "{{ openclaw_repo_dir }}"
-    version: "{{ openclaw_repo_branch }}"
-    update: true
-  become: true
-  become_user: "{{ openclaw_user }}"
-  when: openclaw_repo_exists.stat.exists
   register: git_pull_result
 
 - name: Display git pull status
   ansible.builtin.debug:
-    msg: "Git repository updated: {{ git_pull_result.changed | default(false) }}"
+    msg: "Git repository updated: {{ git_pull_result.changed }}"
   when: openclaw_repo_exists.stat.exists
 
-- name: Install dependencies with pnpm
-  ansible.builtin.shell:
-    cmd: pnpm install
-    chdir: "{{ openclaw_repo_dir }}"
-    executable: /bin/bash
+- name: Build OpenClaw as the service user
   become: true
   become_user: "{{ openclaw_user }}"
-  environment:
+  environment: &openclaw_dev_environment
     PNPM_HOME: "{{ openclaw_home }}/.local/share/pnpm"
     PATH: "{{ openclaw_home }}/.local/bin:{{ openclaw_home }}/.local/share/pnpm:/usr/local/bin:/usr/bin:/bin"
     HOME: "{{ openclaw_home }}"
-  register: pnpm_install_result
-  changed_when: "'Already up to date' not in pnpm_install_result.stdout"
+  block:
+    - name: Install dependencies with pnpm
+      ansible.builtin.command:
+        cmd: pnpm install
+        chdir: "{{ openclaw_repo_dir }}"
+      register: pnpm_install_result
+      changed_when: "'Already up to date' not in pnpm_install_result.stdout"
 
-- name: Build openclaw from source
-  ansible.builtin.shell:
-    cmd: pnpm build
-    chdir: "{{ openclaw_repo_dir }}"
-    executable: /bin/bash
-  become: true
-  become_user: "{{ openclaw_user }}"
-  environment:
-    PNPM_HOME: "{{ openclaw_home }}/.local/share/pnpm"
-    PATH: "{{ openclaw_home }}/.local/bin:{{ openclaw_home }}/.local/share/pnpm:/usr/local/bin:/usr/bin:/bin"
-    HOME: "{{ openclaw_home }}"
-  register: pnpm_build_result
-  changed_when: true  # Build always changes dist/ directory
+    - name: Build openclaw from source
+      ansible.builtin.command:
+        cmd: pnpm build
+        chdir: "{{ openclaw_repo_dir }}"
+      changed_when: true
 
 - name: Display build output
   ansible.builtin.debug:
     msg: "Build completed successfully"
-  when: pnpm_build_result.rc == 0
+  when: not ansible_check_mode
 
 - name: Check if dist directory exists
   ansible.builtin.stat:
@@ -106,26 +86,15 @@
   register: openclaw_package_json_raw
   when: openclaw_package_json_stat.stat.exists
 
-- name: Parse package metadata
-  ansible.builtin.set_fact:
-    openclaw_package_json: "{{ openclaw_package_json_raw.content | b64decode | from_json }}"
-  when: openclaw_package_json_stat.stat.exists
-
 - name: Resolve metadata-defined CLI entrypoint
+  vars:
+    package_bin: "{{ (openclaw_package_json_raw.content | b64decode | from_json).bin | default({}) }}"
   ansible.builtin.set_fact:
     openclaw_package_bin_entry: >-
       {{
-        openclaw_package_json.bin
-        if openclaw_package_json.bin is string else
-        (
-          openclaw_package_json.bin.openclaw
-          if openclaw_package_json.bin is mapping and 'openclaw' in openclaw_package_json.bin else
-          (
-            (openclaw_package_json.bin | dict2items | map(attribute='value') | list | first)
-            if openclaw_package_json.bin is mapping else
-            ''
-          )
-        )
+        package_bin if package_bin is string else
+        package_bin.openclaw if package_bin is mapping and 'openclaw' in package_bin else
+        (package_bin.values() | first | default('')) if package_bin is mapping else ''
       }}
   when: openclaw_package_json_stat.stat.exists
 
@@ -151,15 +120,11 @@
   ansible.builtin.set_fact:
     openclaw_cli_entry: >-
       {{
-        (
-          openclaw_cli_candidates.results
-          | selectattr('stat.exists')
-          | map(attribute='stat.path')
-          | list
-          | first
-        ) | default('')
+        openclaw_cli_candidates.results
+        | selectattr('stat.exists')
+        | map(attribute='stat.path')
+        | first | default('')
       }}
-  changed_when: false
 
 - name: Fail if openclaw CLI entrypoint is missing
   ansible.builtin.fail:
@@ -190,15 +155,10 @@
     group: "{{ openclaw_user }}"
 
 - name: Verify openclaw installation from development build
-  ansible.builtin.shell:
-    cmd: openclaw --version
-    executable: /bin/bash
+  ansible.builtin.command: openclaw --version
   become: true
   become_user: "{{ openclaw_user }}"
-  environment:
-    PNPM_HOME: "{{ openclaw_home }}/.local/share/pnpm"
-    PATH: "{{ openclaw_home }}/.local/bin:{{ openclaw_home }}/.local/share/pnpm:/usr/local/bin:/usr/bin:/bin"
-    HOME: "{{ openclaw_home }}"
+  environment: *openclaw_dev_environment
   register: openclaw_dev_version
   changed_when: false
 

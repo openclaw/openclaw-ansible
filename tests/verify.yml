@@ -65,22 +65,15 @@
         - { path: "{{ openclaw_home }}/.config", mode: "0700" }
       register: dir_checks
 
-    - name: Assert directories exist
+    - name: Verify directory structure and private modes
       ansible.builtin.assert:
-        that: item.stat.exists and item.stat.isdir
-        fail_msg: "Directory missing: {{ item.item.path }}"
+        that:
+          - item.stat.exists and item.stat.isdir
+          - item.item.mode is not defined or item.stat.mode == item.item.mode
+        fail_msg: "Missing directory or unexpected permissions on {{ item.item.path }}"
       loop: "{{ dir_checks.results }}"
       loop_control:
         label: "{{ item.item.path }}"
-
-    - name: Assert restricted directories have correct permissions
-      ansible.builtin.assert:
-        that:
-          - dir_checks.results[0].stat.mode == '0700'
-          - dir_checks.results[2].stat.mode == '0700'
-          - dir_checks.results[7].stat.mode == '0700'
-          - dir_checks.results[10].stat.mode == '0700'
-        fail_msg: "~/.openclaw, credentials, agents/main/agent and ~/.config dirs should be 0700"
 
     - name: Verify sudoers file exists and is valid
       ansible.builtin.command: "visudo -cf /etc/sudoers.d/{{ openclaw_user }}"
