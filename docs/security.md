@@ -36,9 +36,12 @@ OpenPGP key is rejected and cannot become an APT trust root.
 Changing `vpn_provider` converges both daemon and firewall state without
 cutting off a working remote path. The role keeps the deselected VPN and its
 firewall allowance active until the replacement reports that it is connected
-and ready. It then stops and disables the old service and removes the Tailscale
-UDP allowance when no running Tailscale service needs it. Packages and local
-provider identities remain intact so an intentional migration can be reversed.
+and ready. It then stops and disables the old service only when this play is
+local, or when the address this SSH session reached is not an address on that
+VPN. A session that still uses the old VPN leaves that service running. It
+removes the Tailscale UDP allowance when no running Tailscale service needs it.
+Packages and local provider identities remain intact so an intentional migration
+can be reversed.
 When no provider is configured, the role preserves detected VPN daemons and
 their firewall/operator state so an ordinary upgrade cannot take ownership of
 or disconnect an independently managed remote-access path.

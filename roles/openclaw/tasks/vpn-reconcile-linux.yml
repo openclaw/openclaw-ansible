@@ -5,6 +5,40 @@
 - name: Gather VPN service state
   ansible.builtin.service_facts:
 
+# SSH_CONNECTION's third field is the address this session reached. A local
+# play has no such session and may retire the previous VPN. A remote play
+# may retire it only after that address is shown not to belong to it.
+- name: Read the SSH session that carries this play
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - -c
+      - 'printf %s "${SSH_CONNECTION-}"'
+  register: openclaw_ssh_connection
+  changed_when: false
+
+- name: Record the address this play is connected to
+  ansible.builtin.set_fact:
+    openclaw_management_is_local: >-
+      {{ ansible_connection == 'local'
+         and (openclaw_ssh_connection.stdout | default('') | trim | length == 0) }}
+    openclaw_management_address: >-
+      {{ (openclaw_ssh_connection.stdout.split() + ['', '', ''])[2] }}
+
+- name: Read Tailscale interface addresses
+  ansible.builtin.command:
+    argv: [ip, -o, addr, show, dev, tailscale0]
+  register: openclaw_tailscale_addrs
+  changed_when: false
+  failed_when: false
+
+- name: Read NetBird interface addresses
+  ansible.builtin.command:
+    argv: [ip, -o, addr, show, dev, wt0]
+  register: openclaw_netbird_addrs
+  changed_when: false
+  failed_when: false
+
 - name: Stop and disable inactive VPN services
   ansible.builtin.systemd:
     name: "{{ item.service }}"
@@ -13,8 +47,10 @@
   loop:
     - provider: tailscale
       service: tailscaled.service
+      addresses: "{{ openclaw_tailscale_addrs }}"
     - provider: netbird
       service: netbird.service
+      addresses: "{{ openclaw_netbird_addrs }}"
   loop_control:
     label: "{{ item.provider }}"
   register: inactive_vpn_services
@@ -22,6 +58,36 @@
     - openclaw_selected_vpn_ready | default(false) | bool
     - item.provider != openclaw_vpn_provider
     - item.service in ansible_facts.services
+    - >-
+      openclaw_management_is_local | bool
+      or (openclaw_management_address | length > 0
+          and (item.addresses.rc | default(1)) == 0
+          and (openclaw_management_address ~ '/') not in item.addresses.stdout)
+
+- name: Keep the VPN that carries this SSH session
+  ansible.builtin.debug:
+    msg: >-
+      This play is connected to {{ openclaw_management_address }}, which is
+      an address on {{ item.provider }}. {{ item.service }} stays active.
+      Rerun from an address that is not on that VPN after the replacement
+      is ready.
+  loop:
+    - provider: tailscale
+      service: tailscaled.service
+      addresses: "{{ openclaw_tailscale_addrs }}"
+    - provider: netbird
+      service: netbird.service
+      addresses: "{{ openclaw_netbird_addrs }}"
+  loop_control:
+    label: "{{ item.provider }}"
+  when:
+    - openclaw_selected_vpn_ready | default(false) | bool
+    - item.provider != openclaw_vpn_provider
+    - item.service in ansible_facts.services
+    - not (openclaw_management_is_local | bool)
+    - openclaw_management_address | length > 0
+    - (item.addresses.rc | default(1)) == 0
+    - (openclaw_management_address ~ '/') in item.addresses.stdout
 
 - name: Explain why the previous VPN remains active
   ansible.builtin.debug:

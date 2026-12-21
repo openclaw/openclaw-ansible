@@ -205,7 +205,8 @@ architectures have not been verified by this harness.
   that set `tailscale_enabled: true` continue to select Tailscale when this
   variable is empty. When this selection changes, the role installs and starts
   the selected provider but keeps the previous VPN active until the replacement
-  reports that it is connected and ready. For manual authentication, connect
+  reports that it is connected and ready, and until this play is not connected
+  through an address on the previous VPN. For manual authentication, connect
   the new provider and rerun the playbook to finish the migration. The previous
   package and local identity are retained so the change remains reversible. An
   empty selection preserves existing VPN daemons, firewall rules, and operator
@@ -243,8 +244,11 @@ Providing a non-empty auth key enables Tailscale installation automatically;
 - **Description**: Delegate Tailscale operator access to the OpenClaw service
   account so it can manage Tailscale Serve without sudo. This grants broader
   control of the local Tailscale daemon and is intentionally opt-in. The role
-  refuses to replace an operator already assigned to another account. Setting
-  this back to `false`, or selecting another VPN provider, removes the grant
+  refuses to replace an operator already assigned to another account. The role
+  records a grant it creates. Setting this back to `false`, including when that
+  was the only Tailscale setting and the provider selection becomes empty,
+  removes that recorded grant and does not remove a delegation the role did
+  not create. Selecting another VPN provider also removes the recorded grant
   only when the current operator is the OpenClaw account; another account's
   delegation is preserved. If an installed Tailscale daemon is stopped, the
   role starts it only long enough to reconcile the persisted operator and then

@@ -35,18 +35,7 @@
   when: netbird_management_url | length > 0
 
 - name: Resolve effective VPN provider
-  ansible.builtin.set_fact:
-    openclaw_vpn_provider: >-
-      {{ vpn_provider if vpn_provider | length > 0
-         else ('tailscale'
-               if tailscale_enabled | bool
-               or tailscale_authkey | length > 0
-               or tailscale_operator_enabled | bool
-               else '') }}
-
-- name: Default selected VPN readiness
-  ansible.builtin.set_fact:
-    openclaw_selected_vpn_ready: false
+  ansible.builtin.include_tasks: vpn-select-linux.yml
 
 - name: Include user creation tasks
   ansible.builtin.include_tasks: user.yml

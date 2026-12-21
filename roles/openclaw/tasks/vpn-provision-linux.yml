@@ -2,14 +2,23 @@
 # Revoke obsolete OpenClaw-owned authority before replacement provisioning.
 # A fallible provider install must not be able to bypass that security boundary.
 
+- name: Detect a role-owned Tailscale operator grant
+  ansible.builtin.stat:
+    path: /var/lib/openclaw/tailscale-operator-grant
+  register: openclaw_tailscale_operator_grant_file
+
+# Opting out of operator access can also clear an inferred provider. The
+# grant file is the record that this role created the delegation, so revocation
+# still runs when the current selection is empty.
 - name: Revoke obsolete Tailscale operator access before provisioning
   ansible.builtin.include_tasks: tailscale-operator-linux.yml
   when:
     - not ci_test
-    - openclaw_vpn_provider | length > 0
     - >-
-      openclaw_vpn_provider != 'tailscale'
-      or not (tailscale_operator_enabled | bool)
+      openclaw_tailscale_operator_grant_file.stat.exists
+      or (openclaw_vpn_provider | length > 0
+          and (openclaw_vpn_provider != 'tailscale'
+               or not (tailscale_operator_enabled | bool)))
 
 - name: Include Tailscale installation tasks
   ansible.builtin.include_tasks: tailscale-linux.yml

@@ -984,6 +984,58 @@
           - not inactive_vpn_services.changed
           - not tailscale_firewall_rule.changed
 
+    - name: Start Tailscale for the SSH-address check
+      ansible.builtin.systemd:
+        name: tailscaled
+        state: started
+        enabled: true
+
+    - name: Put a fixture address on the Tailscale interface
+      ansible.builtin.command:
+        argv: [ip, addr, replace, 100.64.1.2/32, dev, tailscale0]
+      changed_when: false
+
+    - name: Select ready NetBird while this session uses the Tailscale address
+      ansible.builtin.set_fact:
+        openclaw_vpn_provider: netbird
+        openclaw_selected_vpn_ready: true
+
+    - name: Reconcile while SSH still uses the Tailscale address
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: vpn-reconcile-linux
+      environment:
+        SSH_CONNECTION: "203.0.113.8 50000 100.64.1.2 22"
+
+    - name: Probe Tailscale while its address carries the session
+      ansible.builtin.command: systemctl is-active tailscaled.service
+      register: tailscale_while_ssh_uses_it
+      changed_when: false
+      failed_when: false
+
+    - name: Assert the VPN that carries SSH stays active
+      ansible.builtin.assert:
+        that:
+          - tailscale_while_ssh_uses_it.rc == 0
+          - ansible_facts.services['tailscaled.service'].status == 'enabled'
+
+    - name: Reconcile after SSH uses an address outside that VPN
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: vpn-reconcile-linux
+      environment:
+        SSH_CONNECTION: "203.0.113.8 50000 203.0.113.50 22"
+
+    - name: Probe Tailscale after SSH no longer uses it
+      ansible.builtin.command: systemctl is-active tailscaled.service
+      register: tailscale_after_independent_ssh
+      changed_when: false
+      failed_when: false
+
+    - name: Assert an independent management address may retire Tailscale
+      ansible.builtin.assert:
+        that: tailscale_after_independent_ssh.rc != 0
+
     - name: Simulate an independently managed Tailscale daemon
       ansible.builtin.systemd:
         name: tailscaled

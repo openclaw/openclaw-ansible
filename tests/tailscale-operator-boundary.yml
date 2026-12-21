@@ -256,13 +256,15 @@
     # while the real daemon is running; this sequence exercises stopped-service
     # reconciliation and restoration without claiming persistence the fixture
     # cannot provide.
-    - name: Restore an OpenClaw-owned stopped-daemon fixture
-      ansible.builtin.command:
-        argv:
-          - tailscale
-          - set
-          - "--operator={{ openclaw_user }}"
-      changed_when: true
+    - name: Select Tailscale so the role can record its own operator grant
+      ansible.builtin.set_fact:
+        openclaw_vpn_provider: tailscale
+        tailscale_operator_enabled: true
+
+    - name: Grant a role-owned operator before the stopped-daemon migration
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: tailscale-operator-linux
 
     - name: Stop Tailscale before provider migration
       ansible.builtin.systemd:
@@ -366,3 +368,88 @@
             'NetBird is configured for'
             in netbird_failure_after_revocation_message
           - operator_after_rejected_netbird.stdout | trim | length == 0
+
+    - name: Clear operator state before the inferred-provider opt-out
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - set
+          - --operator=
+      changed_when: false
+
+    - name: Remove any previous role-owned operator record
+      ansible.builtin.file:
+        path: /var/lib/openclaw/tailscale-operator-grant
+        state: absent
+
+    - name: Infer Tailscale from the operator flag alone
+      ansible.builtin.set_fact:
+        vpn_provider: ""
+        tailscale_enabled: false
+        tailscale_authkey: ""
+        tailscale_operator_enabled: true
+        ci_test: false
+
+    - name: Resolve the inferred Tailscale provider
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: vpn-select-linux
+
+    - name: Assert the operator flag alone selects Tailscale
+      ansible.builtin.assert:
+        that: openclaw_vpn_provider == 'tailscale'
+
+    - name: Grant operator access through the inferred provider
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: tailscale-operator-linux
+
+    - name: Read the inferred operator grant
+      ansible.builtin.command: tailscale get operator
+      register: inferred_operator
+      changed_when: false
+
+    - name: Read the role-owned grant record
+      ansible.builtin.slurp:
+        src: /var/lib/openclaw/tailscale-operator-grant
+      register: inferred_operator_record
+
+    - name: Assert the inferred run recorded its own grant
+      ansible.builtin.assert:
+        that:
+          - inferred_operator.stdout | trim == openclaw_user
+          - (inferred_operator_record.content | b64decode | trim) == openclaw_user
+
+    - name: Opt out without leaving any other Tailscale setting
+      ansible.builtin.set_fact:
+        tailscale_operator_enabled: false
+
+    - name: Resolve the empty provider after opt-out
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: vpn-select-linux
+
+    - name: Assert opt-out no longer selects a provider
+      ansible.builtin.assert:
+        that: openclaw_vpn_provider | length == 0
+
+    - name: Revoke the recorded grant through the provisioning caller
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: vpn-provision-linux
+
+    - name: Read operator after inferred opt-out
+      ansible.builtin.command: tailscale get operator
+      register: operator_after_inferred_opt_out
+      changed_when: false
+
+    - name: Check the role-owned grant record after inferred opt-out
+      ansible.builtin.stat:
+        path: /var/lib/openclaw/tailscale-operator-grant
+      register: inferred_operator_record_after_opt_out
+
+    - name: Assert inferred opt-out revoked only the recorded grant
+      ansible.builtin.assert:
+        that:
+          - operator_after_inferred_opt_out.stdout | trim | length == 0
+          - not inferred_operator_record_after_opt_out.stat.exists
