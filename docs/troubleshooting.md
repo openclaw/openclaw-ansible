@@ -1,160 +1,76 @@
 ---
 title: Troubleshooting
-description: Common issues and solutions
+description: Diagnose installer failures and check the native Gateway user service.
 ---
 
 # Troubleshooting
 
-## Container Can't Reach Internet
+## Ansible fails before installation
 
-**Symptom**: OpenClaw can't connect to WhatsApp/Telegram
+Run these from the installer checkout on the controller.
 
-**Check**:
 ```bash
-# Test from container
-sudo docker exec openclaw ping -c 3 8.8.8.8
-
-# Check UFW allows outbound
-sudo ufw status verbose | grep OUT
-```
-
-**Solution**:
-```bash
-# Verify DOCKER-USER allows established connections
-sudo iptables -L DOCKER-USER -n -v
-
-# Restart Docker + Firewall
-sudo systemctl restart docker
-sudo ufw reload
-sudo systemctl restart openclaw
-```
-
-## Port Already in Use
-
-**Symptom**: Port 3000 conflict
-
-**Solution**:
-```bash
-# Find what's using port 3000
-sudo ss -tlnp | grep 3000
-
-# Change OpenClaw port
-sudo nano /opt/openclaw/docker-compose.yml
-# Change: "127.0.0.1:3001:3000"
-
-sudo systemctl restart openclaw
-```
-
-## Firewall Lockout
-
-**Symptom**: Can't SSH after installation
-
-**Solution** (via console/rescue mode):
-```bash
-# Disable UFW temporarily
-sudo ufw disable
-
-# Check SSH rule exists
-sudo ufw status numbered
-
-# Re-add SSH rule
-sudo ufw allow 22/tcp
-
-# Re-enable
-sudo ufw enable
-```
-
-## Container Won't Start
-
-**Check logs**:
-```bash
-# Systemd logs
-sudo journalctl -u openclaw -n 50
-
-# Docker logs
-sudo docker logs openclaw
-
-# Compose status
-sudo docker compose -f /opt/openclaw/docker-compose.yml ps
-```
-
-**Common fixes**:
-```bash
-# Rebuild image
-cd /opt/openclaw
-sudo docker compose build --no-cache
-sudo systemctl restart openclaw
-
-# Check permissions
-sudo chown -R openclaw:openclaw /home/openclaw/.openclaw
-```
-
-## Verify Docker Isolation
-
-**Test that external ports are blocked**:
-```bash
-# Start test container
-sudo docker run -d -p 80:80 --name test-nginx nginx
-
-# From EXTERNAL machine (should fail):
-curl http://YOUR_SERVER_IP:80
-
-# From SERVER (should work):
-curl http://localhost:80
-
-# Cleanup
-sudo docker rm -f test-nginx
-```
-
-## UFW Status Shows Inactive
-
-**Fix**:
-```bash
-# Enable UFW
-sudo ufw enable
-
-# Reload rules
-sudo ufw reload
-
-# Verify
-sudo ufw status verbose
-```
-## Ansible Playbook Fails
-
-### Failed to set permissions on temporary files (Become Issue)
-
-**Symptom**: `fatal: [host]: FAILED! => {"msg": "Failed to set permissions on the temporary files Ansible needs to create when becoming an unprivileged user..."}`
-
-**Cause**: This happens when connecting as an unprivileged user (e.g., `ansible`) and using `become_user` to switch to another unprivileged user (e.g., `openclaw`). Ansible struggles to share temporary module files between them if the filesystem doesn't support POSIX ACLs.
-
-**Solution**:
-Enable **Ansible Pipelining** in your `ansible.cfg`. This executes modules via stdin without creating temporary files.
-
-```ini
-[defaults]
-pipelining = True
-```
-
-Alternatively, if you cannot use pipelining, you can allow world-readable temporary files (less secure):
-```ini
-[defaults]
-allow_world_readable_tmpfiles = True
-```
-
-### Collection missing
-...
-```bash
+ansible-playbook --version
+ansible-galaxy --version
 ansible-galaxy collection install -r requirements.yml
+ansible-playbook playbook.yml --syntax-check
 ```
 
-**Permission denied**:
+Both commands must use the same Ansible environment and report core 2.14
+or newer. See the [distribution-specific prerequisites](installation.md#prerequisites)
+if the system Ansible package is too old.
+
+If sudo needs a password, pass `--ask-become-pass` to `ansible-playbook`.
+The role switches to the service account for package installation and builds.
+For temporary-file permission errors, check that the target has the `acl`
+package and a filesystem with POSIX ACL support. Both installer playbooks
+install `acl` before running the role. Keep temporary files private.
+
+## Gateway is missing or fails to start
+
+The Gateway runs on the host as a systemd user service. Docker is for
+sandboxes. Open a login shell as the configured service user and run these
+checks there.
+
 ```bash
-# Run with --ask-become-pass
-ansible-playbook playbook.yml --ask-become-pass
+command -v openclaw
+openclaw --version
+openclaw gateway status
+systemctl --user status openclaw-gateway.service
+journalctl --user -u openclaw-gateway.service -n 50
 ```
 
-**Docker daemon not running**:
-```bash
-sudo systemctl start docker
-# Re-run playbook
-```
+If the unit is missing on a fresh install, finish
+[onboarding](installation.md#post-installation). For a broken source link,
+check the [development checkout](development-mode.md#check-the-selected-binary).
+If systemd cannot connect to the user bus, check that the account has a
+login session and lingering is enabled. See the [Gateway runbook](https://docs.openclaw.ai/gateway)
+for service diagnostics.
+
+## Port conflict or remote connection failure
+
+Use the address and port from `openclaw gateway status`. On the server,
+inspect listeners as an administrator with `sudo ss -tlnp`. The default
+Gateway listens on loopback port 18789. Resolve a port conflict in the
+Gateway configuration. The installer variable `openclaw_port` does not
+change this listener.
+
+To reach a loopback listener from another machine, use an
+[SSH tunnel](installation.md#via-ssh-tunnel). A connected VPN alone does
+not make the Gateway listen on its VPN address.
+
+## Firewall or SSH access
+
+Keep your current session open. If locked out, use the provider console.
+Inspect `sudo ufw status verbose` and confirm that the actual SSH port is
+allowed before enabling or reloading UFW. The role allows TCP port 22.
+Verify a second login before closing the recovery session.
+
+For sandbox connectivity, follow the [Docker isolation checks](security.md#docker-isolation)
+and confirm that the drop rule names the expected external interface.
+Run the container and localhost check on the disposable server. Check the
+published test port from a separate authorized machine while the container
+is running. Only the localhost request should succeed. Remove the test
+container on the server even if verification fails.
+Review [security verification](security.md#verification) before exposing
+any service.
