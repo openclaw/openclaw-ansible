@@ -125,7 +125,7 @@
       when:
         - openclaw_tailscale_operator_grant_file.stat.exists
         - >-
-          not (openclaw_tailscale_operator_grant.skipped | default(true))
+          not (openclaw_tailscale_operator_grant.skipped | default(false))
           and (openclaw_tailscale_operator_grant.content | b64decode | trim)
           == openclaw_user
         - >-
