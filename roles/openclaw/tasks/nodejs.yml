@@ -66,7 +66,6 @@
     owner: root
     group: root
     mode: '0644'
-  register: openclaw_nodesource_repository
   when: openclaw_nodesource_key.stat.exists
 
 - name: Inspect the installed NodeSource repository
@@ -118,12 +117,14 @@
   failed_when: false
   changed_when: false
 
-- name: Install pnpm or update the affected native pnpm release
-  ansible.builtin.command: npm install -g pnpm@12.15.0
+- name: Install pnpm or update an older pnpm 12
+  vars:
+    openclaw_pnpm_release: "12.30.1"
+  ansible.builtin.command: "npm install -g pnpm@{{ openclaw_pnpm_release }}"
   when: >-
     pnpm_check.rc != 0 or
     (pnpm_check.stdout.split('.')[0] == '12' and
-     pnpm_check.stdout is version('12.15.0', '<'))
+     pnpm_check.stdout is version(openclaw_pnpm_release, '<'))
   changed_when: true
 
 - name: Verify Node.js installation

@@ -33,7 +33,7 @@
           - node_version.stdout is match('^v22[.]')
           - node_version.stdout[1:] is version('22.23.4', '>=')
 
-    - name: Require native pnpm with the independent key rejection fix
+    - name: Require the current native pnpm with the independent key rejection fix
       ansible.builtin.assert:
         that:
-          - pnpm_version.stdout is version('12.15.0', '>=')
+          - pnpm_version.stdout == '12.30.1'

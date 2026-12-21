@@ -27,7 +27,6 @@ tags:
   - messaging
 
 dependencies:
-  community.docker: ">=3.4.0"
   community.general: ">=8.0.0"
   ansible.posix: ">=1.5.0"
 
