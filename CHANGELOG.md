@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional NetBird support and safer Tailscale authentication and operator controls. VPN migrations retain the working provider until its replacement is ready, and an empty provider preserves independently managed VPN state. Reconciliation covers stopped-daemon authority, keeps provider identities, preserves self-hosted NetBird endpoints in welcome guidance, and limits Tailscale sudo access to read-only diagnostics.
+
 ## [2.2.0] - 2026-12-09
 
 **Highlights:** Select an exact OpenClaw release or npm dist-tag, and run current OpenClaw commands on Node.js 24 LTS while retaining runtime security updates.
