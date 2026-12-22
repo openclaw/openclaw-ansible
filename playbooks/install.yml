@@ -12,20 +12,16 @@
     COLORTERM: truecolor
 
   pre_tasks:
-    - name: Enable color terminal for current session
-      ansible.builtin.set_fact:
-        ansible_env: "{{ ansible_env | combine({'TERM': 'xterm-256color', 'COLORTERM': 'truecolor'}) }}"
-
     - name: Detect operating system
       ansible.builtin.set_fact:
-        is_linux: "{{ ansible_system == 'Linux' }}"
-        is_debian_family: "{{ ansible_os_family == 'Debian' }}"
-        is_supported_distro: "{{ ansible_distribution in ['Debian', 'Ubuntu'] }}"
+        is_linux: "{{ ansible_facts.system == 'Linux' }}"
+        is_debian_family: "{{ ansible_facts.os_family == 'Debian' }}"
+        is_supported_distro: "{{ ansible_facts.distribution in ['Debian', 'Ubuntu'] }}"
 
     - name: Fail on unsupported non-Linux systems
       ansible.builtin.fail:
         msg: >-
-          Unsupported operating system: {{ ansible_system }}.
+          Unsupported operating system: {{ ansible_facts.system }}.
           This installer supports Linux only.
       when: not is_linux
 
@@ -35,12 +31,12 @@
           macOS bare-metal support has been deprecated and disabled.
           Please use a Linux VM or container instead.
           See README.md for details.
-      when: ansible_os_family == 'Darwin'
+      when: ansible_facts.os_family == 'Darwin'
 
     - name: Fail on unsupported Linux distribution
       ansible.builtin.fail:
         msg: >-
-          Unsupported Linux distribution: {{ ansible_distribution }} {{ ansible_distribution_version }}.
+          Unsupported Linux distribution: {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}.
           This installer currently supports Debian and Ubuntu.
       when:
         - is_linux
@@ -49,8 +45,8 @@
     - name: Display detected OS
       ansible.builtin.debug:
         msg: |
-          Detected OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
-          OS Family: {{ ansible_os_family }}
+          Detected OS: {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}
+          OS Family: {{ ansible_facts.os_family }}
           Linux: {{ is_linux }}
           Debian family: {{ is_debian_family }}
           Supported distro: {{ is_supported_distro }}
@@ -66,13 +62,7 @@
     - name: Display apt upgrade results
       ansible.builtin.debug:
         msg: "✅ System packages updated and upgraded"
-      when: is_debian_family and apt_upgrade_result.changed
-
-    - name: Install ACL for privilege escalation
-      ansible.builtin.package:
-        name: acl
-        state: present
-      when: is_supported_distro
+      when: is_debian_family and apt_upgrade_result.changed and not ansible_check_mode
 
     - name: Check if running as root
       ansible.builtin.command: id -u
@@ -89,6 +79,7 @@
 
   post_tasks:
     - name: Create one-time welcome message for openclaw user
+      when: not ansible_check_mode
       ansible.builtin.copy:
         dest: "{{ openclaw_home }}/.openclaw-welcome"
         owner: "{{ openclaw_user }}"
@@ -167,6 +158,7 @@
           rm -f "$HOME/.openclaw-welcome" 2>/dev/null || true
 
     - name: Add welcome message to .bashrc
+      when: not ansible_check_mode
       ansible.builtin.lineinfile:
         path: "{{ openclaw_home }}/.bashrc"
         line: '[ -f ~/.openclaw-welcome ] && source ~/.openclaw-welcome'
@@ -176,3 +168,4 @@
     - name: Notify that playbook is complete
       ansible.builtin.debug:
         msg: "✅ OpenClaw installation complete!"
+      when: not ansible_check_mode

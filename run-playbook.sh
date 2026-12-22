@@ -2,19 +2,32 @@
 set -e
 
 OPENCLAW_USER="${OPENCLAW_USER:-openclaw}"
+SHOW_COMPLETION=true
 
-# Mirror the last openclaw_user override in the completion instructions.
-extract_openclaw_user_from_args() {
+# Only an apply gets onboarding instructions, using the final user override.
+read_installer_args() {
     local extra
     while (( $# )); do
         case "$1" in
+            --check|--syntax-check|--list-hosts|--list-tags|--list-tasks|--help|--version)
+                SHOW_COMPLETION=false
+                return
+                ;;
             -e|--extra-vars)
                 (( $# > 1 )) || break
                 shift
                 extra="$1"
                 ;;
             -e=*|--extra-vars=*) extra="${1#*=}" ;;
-            *) shift; continue ;;
+            *)
+                # Ansible accepts combined short options such as -vvCD.
+                if [[ "$1" =~ ^-[vbkKJD]*[Ch] ]]; then
+                    SHOW_COMPLETION=false
+                    return
+                fi
+                shift
+                continue
+                ;;
         esac
         if [[ "$extra" =~ (^|[[:space:]])openclaw_user=([^[:space:]]+) ]]; then
             OPENCLAW_USER="${BASH_REMATCH[2]}"
@@ -23,7 +36,7 @@ extract_openclaw_user_from_args() {
     done
 }
 
-extract_openclaw_user_from_args "$@"
+read_installer_args "$@"
 
 if [ -f "playbooks/install.yml" ]; then
     echo "Running from local source..."
@@ -48,6 +61,10 @@ if [ "$EUID" -ne 0 ]; then
     fi
 fi
 ansible-playbook "$PLAYBOOK" "$@"
+
+if [[ "$SHOW_COMPLETION" == false ]]; then
+    exit 0
+fi
 
 cat <<EOF_MESSAGE
 

@@ -9,6 +9,7 @@
     update_cache: true
 
 - name: Configure fail2ban for SSH protection
+  when: not openclaw_dry_run or 'fail2ban' in ansible_facts.packages
   ansible.builtin.copy:
     dest: /etc/fail2ban/jail.local
     owner: root
@@ -30,6 +31,7 @@
   notify: Restart fail2ban
 
 - name: Enable and start fail2ban
+  when: not openclaw_dry_run or 'fail2ban' in ansible_facts.packages
   ansible.builtin.systemd:
     name: fail2ban
     state: started
@@ -115,6 +117,7 @@
       ip route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}'
     executable: /bin/bash
   register: default_interface
+  check_mode: false
   changed_when: false
 
 - name: Validate default network interface was detected

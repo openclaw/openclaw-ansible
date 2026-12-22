@@ -1,0 +1,5 @@
+---
+# Standalone task entrypoints may run without the role's mode probe.
+openclaw_dry_run: >-
+  {{ (openclaw_mode_probe is skipped) if openclaw_mode_probe is defined else ansible_check_mode }}
+openclaw_account_ready: "{{ not openclaw_dry_run or openclaw_account.uid is defined }}"

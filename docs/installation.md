@@ -67,9 +67,25 @@ cd openclaw-ansible
 # Install Ansible collections
 ansible-galaxy collection install -r requirements.yml
 
+# Check mode needs package indexes and Python APT bindings on the target.
+# On a minimal image, prepare them first.
+sudo apt-get update
+sudo apt-get install -y python3-apt
+
+# Preview on the target before applying
+./run-playbook.sh --check --diff
+
 # Run playbook
 ansible-playbook playbook.yml --ask-become-pass
 ```
+
+Check mode validates the installation mode and release selector. It cannot
+create the service account, check ownership for a missing account, install
+packages or build a development checkout.
+On fresh hosts, Docker service and firewall configuration checks require
+the corresponding packages. Repeat the preview after installation to include them.
+Run the playbook without `--check` to apply changes and verify the installed CLI.
+The installer also works with Ansible's top-level fact injection disabled.
 
 ## Post-Installation
 

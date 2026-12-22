@@ -59,6 +59,8 @@ check_route() {
     ip -n "$namespace" route flush default
     ip -n "$namespace" route add default "$@"
     printf '*filter\nCOMMIT\n' > "$work/after.rules"
+    ip netns exec "$namespace" ansible-playbook "$work/check.yml" -e "expected_interface=$expected" --check
+    printf '*filter\nCOMMIT\n' | cmp - "$work/after.rules"
     ip netns exec "$namespace" ansible-playbook "$work/check.yml" -e "expected_interface=$expected"
     grep -Fx -- "-A DOCKER-USER -i $expected -j DROP" "$work/after.rules"
     ip netns exec "$namespace" ansible-playbook "$work/check.yml" -e "expected_interface=$expected" > "$work/reapply.log"

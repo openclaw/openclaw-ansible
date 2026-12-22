@@ -23,8 +23,8 @@ if the system Ansible package is too old.
 If sudo needs a password, pass `--ask-become-pass` to `ansible-playbook`.
 The role switches to the service account for package installation and builds.
 For temporary-file permission errors, check that the target has the `acl`
-package and a filesystem with POSIX ACL support. Both installer playbooks
-install `acl` before running the role. Keep temporary files private.
+package and a filesystem with POSIX ACL support. The role installs `acl`
+with the base packages before switching users. Keep temporary files private.
 
 ## Gateway is missing or fails to start
 

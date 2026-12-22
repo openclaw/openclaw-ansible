@@ -10,6 +10,7 @@ touch "$TEST_DIR/playbooks/install.yml"
 # Exercise the public wrapper without provisioning the host or invoking sudo.
 cat > "$TEST_DIR/bin/ansible-playbook" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$@"
 exit "${INSTALLER_TEST_EXIT:-0}"
 EOF
 cat > "$TEST_DIR/bin/sudo" <<'EOF'
@@ -32,6 +33,15 @@ if grep -Fq 'config.yml' success.log; then
     echo 'Completion instructions still reference the retired configuration file.' >&2
     exit 1
 fi
+
+for flag in --check -C -vC --syntax-check --list-hosts --list-tags --list-tasks --help -h --version; do
+    "$REPO_DIR/run-playbook.sh" -e openclaw_user=preview "$flag" > preview.log
+    grep -Fxq -- "$flag" preview.log
+    if grep -Eq 'INSTALLATION COMPLETE|openclaw onboard' preview.log; then
+        echo "$flag must not report a completed installation." >&2
+        exit 1
+    fi
+done
 
 rc=0
 INSTALLER_TEST_EXIT=42 bash "$REPO_DIR/run-playbook.sh" > failure.log 2>&1 || rc=$?

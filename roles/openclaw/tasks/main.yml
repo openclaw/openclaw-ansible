@@ -1,13 +1,36 @@
 ---
+# ansible_check_mode only reflects the CLI. The command module also honors
+# check_mode on a caller's play or role and skips commands without creates/removes.
+- name: Detect whether the caller allows commands to run
+  ansible.builtin.command: /bin/true
+  changed_when: false
+  register: openclaw_mode_probe
+
 - name: Include system tools installation tasks
   ansible.builtin.include_tasks: system-tools.yml
 
+- name: Explain deferred Tailscale setup
+  ansible.builtin.debug:
+    msg: "Check mode cannot install Tailscale from a new repository. Preview again after installation."
+  when: openclaw_dry_run and tailscale_enabled | bool and 'tailscale' not in ansible_facts.packages
+
 - name: Include Tailscale installation tasks
   ansible.builtin.include_tasks: tailscale-linux.yml
-  when: tailscale_enabled | bool
+  when:
+    - tailscale_enabled | bool
+    - not openclaw_dry_run or 'tailscale' in ansible_facts.packages
 
 - name: Include user creation tasks
   ansible.builtin.include_tasks: user.yml
+
+- name: Explain deferred service configuration
+  ansible.builtin.debug:
+    msg: >-
+      Check mode cannot configure missing packages. Apply the playbook to install
+      Docker CE and configure the firewall, then rerun --check to preview changes.
+  when:
+    - openclaw_dry_run and not ci_test
+    - "'docker-ce' not in ansible_facts.packages or 'ufw' not in ansible_facts.packages"
 
 - name: Include Docker installation tasks
   ansible.builtin.include_tasks: docker-linux.yml
@@ -15,7 +38,9 @@
 
 - name: Include firewall configuration tasks
   ansible.builtin.include_tasks: firewall-linux.yml
-  when: not ci_test
+  when:
+    - not ci_test
+    - not openclaw_dry_run or 'ufw' in ansible_facts.packages
 
 - name: Include Node.js installation tasks
   ansible.builtin.include_tasks: nodejs.yml

@@ -64,11 +64,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir release-assets
-          git archive --format=tar.gz --prefix=openclaw-ansible-${VERSION}/ HEAD > "release-assets/openclaw-ansible-${VERSION}.tar.gz"
+          git archive --format=tar.gz --prefix="openclaw-ansible-${VERSION}/" HEAD > "release-assets/openclaw-ansible-${VERSION}.tar.gz"
           tar -tzf "release-assets/openclaw-ansible-${VERSION}.tar.gz" > "$RUNNER_TEMP/archive-files"
           test -s "$RUNNER_TEMP/archive-files"
           cd release-assets
-          sha256sum *.tar.gz > SHA256SUMS
+          sha256sum -- "openclaw-ansible-${VERSION}.tar.gz" > SHA256SUMS
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

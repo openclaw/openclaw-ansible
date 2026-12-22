@@ -1,5 +1,6 @@
 ---
 - name: Restart docker
+  when: not openclaw_dry_run or 'docker-ce' in ansible_facts.packages
   ansible.builtin.systemd:
     name: docker
     state: restarted
