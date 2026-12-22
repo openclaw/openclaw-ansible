@@ -21,7 +21,7 @@
   ansible.builtin.shell:
     cmd: |
       set -o pipefail
-      curl -fsSL https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg | \
+      curl -fsSL https://download.docker.com/linux/{{ ansible_facts.distribution | lower }}/gpg | \
         gpg --dearmor -o /etc/apt/keyrings/docker.gpg
       chmod a+r /etc/apt/keyrings/docker.gpg
     creates: /etc/apt/keyrings/docker.gpg
@@ -33,7 +33,7 @@
       set -o pipefail
       echo "deb [arch=$(dpkg --print-architecture) \
         signed-by=/etc/apt/keyrings/docker.gpg] \
-        https://download.docker.com/linux/{{ ansible_distribution | lower }} \
+        https://download.docker.com/linux/{{ ansible_facts.distribution | lower }} \
         $(lsb_release -cs) stable" | \
         tee /etc/apt/sources.list.d/docker.list > /dev/null
     creates: /etc/apt/sources.list.d/docker.list
@@ -44,6 +44,7 @@
     update_cache: true
 
 - name: Install Docker CE
+  when: not openclaw_dry_run or 'docker-ce' in ansible_facts.packages
   ansible.builtin.apt:
     name:
       - docker-ce
@@ -54,6 +55,7 @@
     state: present
 
 - name: Ensure Docker service is started and enabled
+  when: not openclaw_dry_run or 'docker-ce' in ansible_facts.packages
   ansible.builtin.systemd:
     name: docker
     state: started
@@ -61,3 +63,4 @@
 
 - name: Enforce least-privilege Docker access
   ansible.builtin.include_tasks: docker-security.yml
+  when: not openclaw_dry_run or 'docker-ce' in ansible_facts.packages

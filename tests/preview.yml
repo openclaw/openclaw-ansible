@@ -1,0 +1,17 @@
+---
+- name: Preview the role from a caller without the CLI check flag
+  hosts: localhost
+  connection: local
+  become: true
+  check_mode: true
+  vars:
+    ci_test: true
+    tailscale_enabled: true
+  roles:
+    - openclaw
+  post_tasks:
+    - name: Require a preview without an actual service account
+      ansible.builtin.assert:
+        that:
+          - openclaw_mode_probe is skipped
+          - openclaw_account.uid is not defined

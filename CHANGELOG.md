@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support controllers with top-level fact injection disabled and keep installer previews from reporting a completed installation or running commands as a service user that does not exist yet.
+
 ## [2.2.0] - 2026-12-09
 
 **Highlights:** Select an exact OpenClaw release or npm dist-tag, and run current OpenClaw commands on Node.js 24 LTS while retaining runtime security updates.

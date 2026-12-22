@@ -10,6 +10,7 @@
     fail_msg: "openclaw_version must be an exact X.Y.Z version or lowercase npm dist-tag, such as latest."
 
 - name: Install and verify the release as the service user
+  when: not (openclaw_dry_run | default(ansible_check_mode))
   become: true
   become_user: "{{ openclaw_user }}"
   environment:
@@ -57,8 +58,11 @@
     group: "{{ openclaw_user }}"
     recurse: true
   changed_when: false
-  when: *openclaw_version_changed
+  when:
+    - not (openclaw_dry_run | default(ansible_check_mode))
+    - *openclaw_version_changed
 
 - name: Display installed OpenClaw version (release)
+  when: not (openclaw_dry_run | default(ansible_check_mode))
   ansible.builtin.debug:
     msg: "OpenClaw installed from npm: {{ openclaw_installed_version.stdout }}"

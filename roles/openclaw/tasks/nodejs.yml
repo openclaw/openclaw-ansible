@@ -138,6 +138,7 @@
   changed_when: false
 
 - name: Display Node.js and pnpm versions
+  when: not (pnpm_version is skipped)
   ansible.builtin.debug:
     msg:
       - "Node.js version: {{ node_version.stdout }}"

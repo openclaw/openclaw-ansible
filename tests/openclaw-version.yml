@@ -4,7 +4,7 @@
   connection: local
   gather_facts: true
   vars:
-    openclaw_user: "{{ ansible_user_id }}"
+    openclaw_user: "{{ ansible_facts.user_id }}"
   tasks:
     - name: Create an isolated service home
       ansible.builtin.tempfile:
