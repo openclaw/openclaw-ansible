@@ -54,7 +54,7 @@ jobs:
           tests/docker-group-security.yml tests/sudoers-scope.yml
           tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml
           tests/openclaw-version.yml tests/vpn-provider-transition.yml
-          tests/tailscale-operator-boundary.yml
+          tests/vpn-ssh-sudo-env.yml tests/tailscale-operator-boundary.yml
 
   syntax-check:
     name: Ansible Syntax Check
@@ -85,6 +85,7 @@ jobs:
           ansible-playbook tests/nodejs-security-upgrade.yml --syntax-check
           ansible-playbook tests/openclaw-version.yml --syntax-check
           ansible-playbook tests/vpn-provider-transition.yml --syntax-check
+          ansible-playbook tests/vpn-ssh-sudo-env.yml --syntax-check
           ansible-playbook tests/tailscale-operator-boundary.yml --syntax-check
 
   install-ansible-version:
@@ -199,6 +200,11 @@ jobs:
 
       - name: Exercise both real provider transitions
         run: ansible-playbook tests/vpn-provider-transition.yml
+
+      - name: Keep the SSH VPN when sudo drops the session variable
+        env:
+          SSH_CONNECTION: "203.0.113.8 50000 100.64.1.2 22"
+        run: ansible-playbook tests/vpn-ssh-sudo-env.yml
 
   tailscale-operator-boundary:
     name: Tailscale Operator Boundary

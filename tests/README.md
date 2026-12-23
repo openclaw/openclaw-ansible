@@ -81,7 +81,11 @@ fresh `ubuntu-24.04` hosted runners. Do not run these on a persistent host:
   unconfigured existing providers, renders self-hosted manual guidance, rejects
   ready and stopped-client management endpoint drift (including self-hosted to
   Cloud), exercises fresh-install and credential paths in check mode, and
-  repeats reconciliation for idempotency.
+  repeats reconciliation for idempotency. The next step runs
+  `vpn-ssh-sudo-env.yml` with `SSH_CONNECTION` set on the playbook process.
+  That play requires sudo to clear the variable, then checks that
+  reconciliation still keeps Tailscale when the session address is on
+  `tailscale0`.
 - `tailscale-operator-boundary.yml` uses a real Tailscale daemon and the
   production sudoers template to prove grant, revocation, preservation of a
   different operator, stopped-daemon reconciliation, explicit migration from
@@ -124,7 +128,7 @@ The pinned lint tools in `requirements-lint.txt` require Python 3.12 or newer; C
 python -m pip install -r requirements-lint.txt
 ansible-galaxy collection install -r requirements.yml
 yamllint .
-ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml tests/openclaw-version.yml tests/vpn-provider-transition.yml tests/tailscale-operator-boundary.yml
+ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml tests/openclaw-version.yml tests/vpn-provider-transition.yml tests/vpn-ssh-sudo-env.yml tests/tailscale-operator-boundary.yml
 ansible-playbook playbook.yml --syntax-check
 ansible-playbook playbooks/install.yml --syntax-check
 ansible-playbook playbooks/deploy.yml --syntax-check
@@ -133,6 +137,7 @@ ansible-playbook tests/sudoers-scope.yml --syntax-check
 ansible-playbook tests/nodejs-upgrade.yml --syntax-check
 ansible-playbook tests/nodejs-security-upgrade.yml --syntax-check
 ansible-playbook tests/vpn-provider-transition.yml --syntax-check
+ansible-playbook tests/vpn-ssh-sudo-env.yml --syntax-check
 ansible-playbook tests/tailscale-operator-boundary.yml --syntax-check
 # On a disposable Linux host; creates and removes a test service account:
 ansible-playbook tests/sudoers-scope.yml

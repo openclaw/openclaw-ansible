@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add optional NetBird support and safer Tailscale authentication and operator controls. VPN migrations retain the working provider until its replacement is ready, and an empty provider preserves independently managed VPN state. Reconciliation covers stopped-daemon authority, keeps provider identities, preserves self-hosted NetBird endpoints in welcome guidance, and limits Tailscale sudo access to read-only diagnostics.
+- Add optional NetBird support and safer Tailscale authentication and operator controls. VPN migrations retain the working provider until its replacement is ready, and an empty provider preserves independently managed VPN state. A local connection started from an SSH session keeps the VPN that session reached. Reconciliation covers stopped-daemon authority, keeps provider identities, preserves self-hosted NetBird endpoints in welcome guidance, and limits Tailscale sudo access to read-only diagnostics.
 
 ## [2.2.0] - 2026-12-09
 

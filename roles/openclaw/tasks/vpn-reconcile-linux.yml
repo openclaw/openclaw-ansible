@@ -5,15 +5,19 @@
 - name: Gather VPN service state
   ansible.builtin.service_facts:
 
-# SSH_CONNECTION's third field is the address this session reached. A local
-# play has no such session and may retire the previous VPN. A remote play
-# may retire it only after that address is shown not to belong to it.
+# SSH_CONNECTION's third field is the address this session reached.
+# sudo env_reset drops that variable, so read it as the connecting user.
+# A local play started inside SSH would otherwise look unattached and
+# could remove the VPN that carries it. A play with no SSH session may
+# retire the previous VPN. A session may retire it only after that
+# address is shown not to belong to it.
 - name: Read the SSH session that carries this play
   ansible.builtin.command:
     argv:
       - /bin/bash
       - -c
       - 'printf %s "${SSH_CONNECTION-}"'
+  become: false
   register: openclaw_ssh_connection
   changed_when: false
 
