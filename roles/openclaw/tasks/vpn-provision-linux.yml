@@ -20,10 +20,30 @@
           and (openclaw_vpn_provider != 'tailscale'
                or not (tailscale_operator_enabled | bool)))
 
+- name: Explain deferred Tailscale setup
+  ansible.builtin.debug:
+    msg: "Check mode cannot install Tailscale from a new repository. Preview again after installation."
+  when:
+    - openclaw_dry_run
+    - openclaw_vpn_provider == 'tailscale'
+    - "'tailscale' not in ansible_facts.packages"
+
 - name: Include Tailscale installation tasks
   ansible.builtin.include_tasks: tailscale-linux.yml
-  when: openclaw_vpn_provider == 'tailscale'
+  when:
+    - openclaw_vpn_provider == 'tailscale'
+    - not openclaw_dry_run or 'tailscale' in ansible_facts.packages
+
+- name: Explain deferred NetBird setup
+  ansible.builtin.debug:
+    msg: "Check mode cannot install NetBird from a new repository. Preview again after installation."
+  when:
+    - openclaw_dry_run
+    - openclaw_vpn_provider == 'netbird'
+    - "'netbird' not in ansible_facts.packages"
 
 - name: Include NetBird installation tasks
   ansible.builtin.include_tasks: netbird-linux.yml
-  when: openclaw_vpn_provider == 'netbird'
+  when:
+    - openclaw_vpn_provider == 'netbird'
+    - not openclaw_dry_run or 'netbird' in ansible_facts.packages

@@ -20,7 +20,13 @@ The test harness runs three sequential tests:
 
 Before provisioning, `run-playbook-output.sh` checks the public wrapper's onboarding
 instructions and verifies that a failed playbook preserves its exit status without
-printing a success message. Its Ansible and sudo commands are stubbed.
+printing a success message. It also rejects completion messages for dry runs,
+help, version, syntax and listing commands. Its Ansible and sudo commands are stubbed.
+
+The container runs the installer with `ANSIBLE_INJECT_FACT_VARS=false`.
+Before applying the role it runs a real `--check` and verifies that no account,
+home directory or Node.js executable was created. It checks the recovery
+message for missing APT indexes and previews a restored home without an account.
 
 1. **Convergence**: Runs `run-playbook.sh` as root with `ci_test=true` to verify the public entrypoint completes without errors
 2. **Verification**: Runs `verify.yml` to assert the system is in the expected state

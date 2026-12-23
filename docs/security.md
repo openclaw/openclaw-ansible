@@ -98,6 +98,10 @@ gateway-less routes and multipath output, including interface names such as
 `_wan0`. The rule covers that selected interface; hosts with additional external
 interfaces need corresponding isolation rules for those interfaces.
 
+When UFW is installed, `--check` reads and validates the default route without
+writing the isolation rules. On a fresh host, repeat the check after UFW is
+installed. Verify the active firewall separately after applying the role.
+
 **Result**: Even `docker run -p 80:80 nginx` won't expose port 80 through the
 selected external interface.
 

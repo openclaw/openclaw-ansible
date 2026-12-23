@@ -7,6 +7,7 @@
     success_msg: "Valid install mode: {{ openclaw_install_mode }}"
 
 - name: Create OpenClaw directories (structure only, no config files)
+  when: openclaw_account_ready
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
@@ -27,6 +28,7 @@
 
 # Check ownership before directory creation repairs the top-level owner.
 - name: Check pnpm subtree ownership (scan for drift before any chown)
+  when: openclaw_account_ready
   ansible.builtin.shell:
     cmd: >-
       find {{ openclaw_home }}/.local/share/pnpm -not -user {{ openclaw_user }}
@@ -37,6 +39,7 @@
   check_mode: false
 
 - name: Create pnpm directories
+  when: openclaw_account_ready
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
@@ -60,6 +63,7 @@
 
 # Onboarding refuses to install the user service under a group-writable ~/.config.
 - name: Ensure private user config directory
+  when: openclaw_account_ready
   ansible.builtin.file:
     path: "{{ openclaw_home }}/.config"
     state: directory
@@ -88,6 +92,7 @@
   register: pnpm_config_result
   changed_when: pnpm_config_result.rc == 1
   failed_when: pnpm_config_result.rc > 1
+  when: not openclaw_dry_run
 
 - name: Display installation mode
   ansible.builtin.debug:
@@ -99,9 +104,10 @@
 
 - name: Include development installation (git clone + build + link)
   ansible.builtin.include_tasks: openclaw-development.yml
-  when: openclaw_install_mode == "development"
+  when: openclaw_install_mode == "development" and not openclaw_dry_run
 
 - name: Configure .bashrc for openclaw user (base config)
+  when: openclaw_account_ready
   ansible.builtin.blockinfile:
     path: "{{ openclaw_home }}/.bashrc"
     marker: "# {mark} ANSIBLE MANAGED BLOCK - OpenClaw pnpm"
@@ -116,6 +122,7 @@
     insertafter: EOF
 
 - name: Display configuration note
+  when: not openclaw_dry_run
   ansible.builtin.debug:
     msg: |
       OpenClaw is installed but NOT configured yet.

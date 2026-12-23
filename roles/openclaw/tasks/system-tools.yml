@@ -6,6 +6,17 @@
     patterns: '*_Packages*'
   register: openclaw_apt_package_lists
 
+- name: Require local package indexes for an APT preview
+  ansible.builtin.assert:
+    that: openclaw_apt_package_lists.matched > 0
+    fail_msg: "Check mode cannot populate empty APT indexes. Run sudo apt-get update on the target and retry."
+  when: openclaw_dry_run
+
+- name: Identify packages available for a dry run
+  ansible.builtin.package_facts:
+    manager: apt
+  when: openclaw_dry_run
+
 - name: Install essential system tools (Linux - apt)
   ansible.builtin.apt:
     name:
@@ -37,6 +48,7 @@
       - sysstat
       - procps
       # System utilities
+      - acl
       - tmux
       - tree
       - jq
@@ -61,6 +73,7 @@
     mode: '0644'
 
 - name: Configure git globally
+  when: not openclaw_dry_run or 'git' in ansible_facts.packages
   community.general.git_config:
     name: "{{ item.name }}"
     scope: global

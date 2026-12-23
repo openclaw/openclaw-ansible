@@ -18,6 +18,7 @@
       - -c
       - 'printf %s "${SSH_CONNECTION-}"'
   become: false
+  check_mode: false
   register: openclaw_ssh_connection
   changed_when: false
 
@@ -32,6 +33,7 @@
 - name: Read Tailscale interface addresses
   ansible.builtin.command:
     argv: [ip, -o, addr, show, dev, tailscale0]
+  check_mode: false
   register: openclaw_tailscale_addrs
   changed_when: false
   failed_when: false
@@ -39,6 +41,7 @@
 - name: Read NetBird interface addresses
   ansible.builtin.command:
     argv: [ip, -o, addr, show, dev, wt0]
+  check_mode: false
   register: openclaw_netbird_addrs
   changed_when: false
   failed_when: false

@@ -45,8 +45,15 @@
     create_home: true
     home: "{{ openclaw_home }}"
     state: present
+  register: openclaw_account
+
+- name: Explain deferred ownership checks
+  ansible.builtin.debug:
+    msg: "Check mode cannot create the service account. Ownership and SSH key checks require an existing account."
+  when: not openclaw_account_ready
 
 - name: Ensure openclaw home directory has correct ownership
+  when: openclaw_account_ready
   ansible.builtin.file:
     path: "{{ openclaw_home }}"
     owner: "{{ openclaw_user }}"
@@ -55,6 +62,7 @@
     mode: '0755'
 
 - name: Configure .bashrc for openclaw user
+  when: openclaw_account_ready
   ansible.builtin.blockinfile:
     path: "{{ openclaw_home }}/.bashrc"
     marker: "# {mark} ANSIBLE MANAGED BLOCK - OpenClaw config"
@@ -136,6 +144,7 @@
     openclaw_home: "{{ openclaw_home }}"
 
 - name: Create .bash_profile to source .bashrc for login shells
+  when: openclaw_account_ready
   ansible.builtin.copy:
     dest: "{{ openclaw_home }}/.bash_profile"
     owner: "{{ openclaw_user }}"
@@ -148,39 +157,30 @@
           . ~/.bashrc
       fi
 
-# Fix DBus issues for systemd user services
-- name: Get openclaw user ID
-  ansible.builtin.command: "id -u {{ openclaw_user }}"
-  register: openclaw_uid
-  changed_when: false
-  when: ansible_os_family == 'Debian' and not ci_test
+- name: Prepare the systemd user session
+  when:
+    - ansible_facts.os_family == 'Debian' and not ci_test
+    - openclaw_account_ready
+  block:
+    - name: Store the service account UID
+      ansible.builtin.set_fact:
+        openclaw_uid_value: "{{ openclaw_account.uid }}"
 
-- name: Display openclaw user ID
-  ansible.builtin.debug:
-    msg: "OpenClaw user ID: {{ openclaw_uid.stdout }}"
-  when: ansible_os_family == 'Debian' and not ci_test
+    - name: Enable lingering for openclaw user (allows systemd user services without login)
+      ansible.builtin.command: "loginctl enable-linger {{ openclaw_user }}"
+      changed_when: false
 
-- name: Enable lingering for openclaw user (allows systemd user services without login)
-  ansible.builtin.command: "loginctl enable-linger {{ openclaw_user }}"
-  changed_when: false
-  when: ansible_os_family == 'Debian' and not ci_test
-
-- name: Create runtime directory for openclaw user
-  ansible.builtin.file:
-    path: "/run/user/{{ openclaw_uid.stdout }}"
-    state: directory
-    owner: "{{ openclaw_user }}"
-    group: "{{ openclaw_user }}"
-    mode: '0700'
-  when: ansible_os_family == 'Debian' and not ci_test
-
-- name: Store openclaw UID as fact for later use
-  ansible.builtin.set_fact:
-    openclaw_uid_value: "{{ openclaw_uid.stdout }}"
-  when: ansible_os_family == 'Debian' and not ci_test
+    - name: Create runtime directory for openclaw user
+      ansible.builtin.file:
+        path: "/run/user/{{ openclaw_account.uid }}"
+        state: directory
+        owner: "{{ openclaw_user }}"
+        group: "{{ openclaw_user }}"
+        mode: '0700'
 
 # SSH key configuration
 - name: Create .ssh directory for openclaw user
+  when: openclaw_account_ready
   ansible.builtin.file:
     path: "{{ openclaw_home }}/.ssh"
     state: directory
@@ -194,12 +194,14 @@
     state: present
     key: "{{ item }}"
   loop: "{{ openclaw_ssh_keys }}"
-  when: openclaw_ssh_keys | length > 0
+  when:
+    - openclaw_ssh_keys | length > 0
+    - openclaw_account_ready
 
 - name: Display SSH key configuration status
   ansible.builtin.debug:
     msg: "{{ openclaw_ssh_keys | length }} SSH key(s) configured for openclaw user"
-  when: openclaw_ssh_keys | length > 0
+  when: openclaw_ssh_keys | length > 0 and not openclaw_dry_run
 
 - name: Display SSH key warning if none configured
   ansible.builtin.debug:
@@ -215,7 +217,7 @@
     owner: "{{ openclaw_user }}"
     group: "{{ openclaw_user }}"
     mode: '0644'
-  when: ansible_os_family == 'Debian' and not ci_test
+  when: openclaw_account_ready and ansible_facts.os_family == 'Debian' and not ci_test
 
 - name: Set DBUS_SESSION_BUS_ADDRESS in .bashrc for openclaw user
   ansible.builtin.blockinfile:
@@ -230,4 +232,4 @@
     owner: "{{ openclaw_user }}"
     group: "{{ openclaw_user }}"
     mode: '0644'
-  when: ansible_os_family == 'Debian' and not ci_test
+  when: openclaw_account_ready and ansible_facts.os_family == 'Debian' and not ci_test
