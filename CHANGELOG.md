@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+## [2.2.1] - 2026-12-22
+
+**Highlights:** Preview a fresh install with `--check` before the service account exists, and run the installer with `inject_facts_as_vars = False` in `ansible.cfg`.
+
 - Support controllers with top-level fact injection disabled and keep installer previews from reporting a completed installation or running commands as a service user that does not exist yet.
+- Install pnpm 12.30.1 on fresh hosts and update older pnpm 12 releases, retaining the security fix for compromised CA keys. Leave pnpm 10, 11 and versions newer than 12.30.1 in place.
+- Drop the unused `community.docker` dependency from `requirements.yml` and `galaxy.yml`. Docker CE installation and firewall isolation are unchanged. If your own playbooks relied on the installer pulling in this collection, add `community.docker` to their requirements.
+- Update the upgrade and troubleshooting guides to cover state backups, CLI verification and the Gateway's systemd user service.
 
 ## [2.2.0] - 2026-12-09
 
