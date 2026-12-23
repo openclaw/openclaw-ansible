@@ -49,7 +49,12 @@ jobs:
         run: ansible-galaxy collection install -r requirements.yml
 
       - name: Run ansible-lint
-        run: ansible-lint playbook.yml playbooks/*.yml tests/docker-group-security.yml tests/sudoers-scope.yml tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml tests/openclaw-version.yml
+        run: >-
+          ansible-lint playbook.yml playbooks/*.yml
+          tests/docker-group-security.yml tests/sudoers-scope.yml
+          tests/nodejs-upgrade.yml tests/nodejs-security-upgrade.yml
+          tests/openclaw-version.yml tests/vpn-provider-transition.yml
+          tests/vpn-ssh-sudo-env.yml tests/tailscale-operator-boundary.yml
 
   syntax-check:
     name: Ansible Syntax Check
@@ -79,6 +84,9 @@ jobs:
           ansible-playbook tests/nodejs-upgrade.yml --syntax-check
           ansible-playbook tests/nodejs-security-upgrade.yml --syntax-check
           ansible-playbook tests/openclaw-version.yml --syntax-check
+          ansible-playbook tests/vpn-provider-transition.yml --syntax-check
+          ansible-playbook tests/vpn-ssh-sudo-env.yml --syntax-check
+          ansible-playbook tests/tailscale-operator-boundary.yml --syntax-check
 
   install-ansible-version:
     name: Installer Ansible Version
@@ -175,3 +183,42 @@ jobs:
 
       - name: Verify journal permissions using Linux sudo authorization
         run: ansible-playbook tests/sudoers-scope.yml
+
+  vpn-provider-transition:
+    name: VPN Provider Transition
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Ansible
+        run: python -m pip install -r requirements-lint.txt
+
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Exercise both real provider transitions
+        run: ansible-playbook tests/vpn-provider-transition.yml
+
+      - name: Keep the SSH VPN when sudo drops the session variable
+        env:
+          SSH_CONNECTION: "203.0.113.8 50000 100.64.1.2 22"
+        run: ansible-playbook tests/vpn-ssh-sudo-env.yml
+
+  tailscale-operator-boundary:
+    name: Tailscale Operator Boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Ansible
+        run: python -m pip install -r requirements-lint.txt
+
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Exercise real daemon operator grant and refusal
+        run: ansible-playbook tests/tailscale-operator-boundary.yml

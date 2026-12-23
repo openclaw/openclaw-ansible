@@ -9,19 +9,59 @@
 - name: Include system tools installation tasks
   ansible.builtin.include_tasks: system-tools.yml
 
-- name: Explain deferred Tailscale setup
-  ansible.builtin.debug:
-    msg: "Check mode cannot install Tailscale from a new repository. Preview again after installation."
-  when: openclaw_dry_run and tailscale_enabled | bool and 'tailscale' not in ansible_facts.packages
+- name: Validate VPN provider selection
+  ansible.builtin.assert:
+    that:
+      - vpn_provider in ['', 'tailscale', 'netbird']
+      - >-
+        not (vpn_provider == 'netbird'
+        and (tailscale_enabled | bool
+        or tailscale_authkey | length > 0
+        or tailscale_operator_enabled | bool))
+      - >-
+        vpn_provider == 'netbird'
+        or (netbird_setup_key | length == 0
+        and netbird_management_url | length == 0)
+    fail_msg: >-
+      vpn_provider must be '', 'tailscale', or 'netbird', and credentials must
+      match the selected provider. Do not combine NetBird with Tailscale
+      settings or provide NetBird settings without vpn_provider=netbird.
 
-- name: Include Tailscale installation tasks
-  ansible.builtin.include_tasks: tailscale-linux.yml
-  when:
-    - tailscale_enabled | bool
-    - not openclaw_dry_run or 'tailscale' in ansible_facts.packages
+- name: Validate self-hosted NetBird management URL
+  ansible.builtin.assert:
+    that:
+      - (netbird_management_url | ansible.builtin.urlsplit('scheme')) in ['http', 'https']
+      - netbird_management_url | ansible.builtin.urlsplit('hostname') | length > 0
+      - netbird_management_url | ansible.builtin.urlsplit('username') is none
+      - netbird_management_url | ansible.builtin.urlsplit('password') is none
+      - netbird_management_url | ansible.builtin.urlsplit('query') | length == 0
+      - netbird_management_url | ansible.builtin.urlsplit('fragment') | length == 0
+    fail_msg: >-
+      netbird_management_url must be an absolute HTTP(S) management service
+      URL without credentials, a query string, or a fragment.
+  when: netbird_management_url | length > 0
+
+- name: Resolve effective VPN provider
+  ansible.builtin.include_tasks: vpn-select-linux.yml
 
 - name: Include user creation tasks
   ansible.builtin.include_tasks: user.yml
+
+- name: Provision the selected VPN provider
+  ansible.builtin.include_tasks: vpn-provision-linux.yml
+
+- name: Reconcile Tailscale operator access
+  ansible.builtin.include_tasks: tailscale-operator-linux.yml
+  when:
+    - not ci_test
+    - openclaw_vpn_provider == 'tailscale'
+    - tailscale_operator_enabled | bool
+
+# Install and verify the selected provider before stopping the previous one.
+# Obsolete OpenClaw-owned operator authority was revoked before provisioning.
+- name: Reconcile inactive VPN services
+  ansible.builtin.include_tasks: vpn-reconcile-linux.yml
+  when: not ci_test
 
 - name: Explain deferred service configuration
   ansible.builtin.debug:

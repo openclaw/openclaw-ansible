@@ -1,0 +1,130 @@
+---
+# Keep packages and provider identity state so migrations remain reversible,
+# but permit only the selected VPN daemon to remain active at boot or runtime.
+
+- name: Gather VPN service state
+  ansible.builtin.service_facts:
+
+# SSH_CONNECTION's third field is the address this session reached.
+# sudo env_reset drops that variable, so read it as the connecting user.
+# A local play started inside SSH would otherwise look unattached and
+# could remove the VPN that carries it. A play with no SSH session may
+# retire the previous VPN. A session may retire it only after that
+# address is shown not to belong to it.
+- name: Read the SSH session that carries this play
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - -c
+      - 'printf %s "${SSH_CONNECTION-}"'
+  become: false
+  check_mode: false
+  register: openclaw_ssh_connection
+  changed_when: false
+
+- name: Record the address this play is connected to
+  ansible.builtin.set_fact:
+    openclaw_management_is_local: >-
+      {{ ansible_connection == 'local'
+         and (openclaw_ssh_connection.stdout | default('') | trim | length == 0) }}
+    openclaw_management_address: >-
+      {{ (openclaw_ssh_connection.stdout.split() + ['', '', ''])[2] }}
+
+- name: Read Tailscale interface addresses
+  ansible.builtin.command:
+    argv: [ip, -o, addr, show, dev, tailscale0]
+  check_mode: false
+  register: openclaw_tailscale_addrs
+  changed_when: false
+  failed_when: false
+
+- name: Read NetBird interface addresses
+  ansible.builtin.command:
+    argv: [ip, -o, addr, show, dev, wt0]
+  check_mode: false
+  register: openclaw_netbird_addrs
+  changed_when: false
+  failed_when: false
+
+- name: Decide whether each previous VPN may be retired
+  ansible.builtin.set_fact:
+    openclaw_tailscale_retirement_allowed: >-
+      {{ openclaw_management_is_local | bool
+         or (openclaw_management_address | length > 0
+             and (openclaw_tailscale_addrs.rc | int) == 0
+             and (openclaw_management_address ~ '/')
+                 not in openclaw_tailscale_addrs.stdout) }}
+    openclaw_netbird_retirement_allowed: >-
+      {{ openclaw_management_is_local | bool
+         or (openclaw_management_address | length > 0
+             and (openclaw_netbird_addrs.rc | int) == 0
+             and (openclaw_management_address ~ '/')
+                 not in openclaw_netbird_addrs.stdout) }}
+
+- name: Stop and disable inactive VPN services
+  ansible.builtin.systemd:
+    name: "{{ item.service }}"
+    state: stopped
+    enabled: false
+  loop:
+    - provider: tailscale
+      service: tailscaled.service
+      retire: "{{ openclaw_tailscale_retirement_allowed }}"
+    - provider: netbird
+      service: netbird.service
+      retire: "{{ openclaw_netbird_retirement_allowed }}"
+  loop_control:
+    label: "{{ item.provider }}"
+  register: inactive_vpn_services
+  when:
+    - openclaw_selected_vpn_ready | default(false) | bool
+    - item.provider != openclaw_vpn_provider
+    - item.service in ansible_facts.services
+    - item.retire | bool
+
+- name: Keep the VPN that carries this SSH session
+  ansible.builtin.debug:
+    msg: >-
+      This play is connected to {{ openclaw_management_address }}.
+      {{ item.service }} stays active because that address is on
+      {{ item.provider }}, or its addresses could not be checked.
+      Rerun from an address that is not on that VPN after the replacement
+      is ready.
+  loop:
+    - provider: tailscale
+      service: tailscaled.service
+      retire: "{{ openclaw_tailscale_retirement_allowed }}"
+    - provider: netbird
+      service: netbird.service
+      retire: "{{ openclaw_netbird_retirement_allowed }}"
+  loop_control:
+    label: "{{ item.provider }}"
+  when:
+    - openclaw_selected_vpn_ready | default(false) | bool
+    - item.provider != openclaw_vpn_provider
+    - item.service in ansible_facts.services
+    - not (item.retire | bool)
+
+- name: Explain why the previous VPN remains active
+  ansible.builtin.debug:
+    msg: >-
+      {{ openclaw_vpn_provider | capitalize }} is installed but not ready, so
+      the existing {{ item.provider | capitalize }} service remains active to
+      protect remote access. Authenticate {{ openclaw_vpn_provider | capitalize }}
+      and rerun the playbook to complete the migration.
+  loop:
+    - provider: tailscale
+      service: tailscaled.service
+    - provider: netbird
+      service: netbird.service
+  loop_control:
+    label: "{{ item.provider }}"
+  when:
+    - openclaw_vpn_provider | length > 0
+    - not (openclaw_selected_vpn_ready | default(false) | bool)
+    - item.provider != openclaw_vpn_provider
+    - item.service in ansible_facts.services
+    - ansible_facts.services[item.service].state == 'running'
+
+- name: Refresh VPN service state after reconciliation
+  ansible.builtin.service_facts:

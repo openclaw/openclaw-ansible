@@ -1,0 +1,83 @@
+---
+# Run after tests/vpn-provider-transition.yml on a disposable host.
+# SSH_CONNECTION must be set on the playbook process. Ansible's
+# environment keyword is applied inside sudo and would hide this bug.
+- name: Keep the VPN when sudo drops SSH_CONNECTION
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Start Tailscale so its interface exists
+      ansible.builtin.systemd:
+        name: tailscaled
+        state: started
+        enabled: true
+
+    - name: Put the session address on the Tailscale interface
+      ansible.builtin.command:
+        argv: [ip, addr, replace, 100.64.1.2/32, dev, tailscale0]
+      changed_when: false
+
+    - name: Read SSH_CONNECTION through sudo
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -c
+          - 'printf %s "${SSH_CONNECTION-}"'
+      register: ssh_connection_through_sudo
+      changed_when: false
+
+    - name: Assert sudo removed the session variable
+      ansible.builtin.assert:
+        that:
+          - ssh_connection_through_sudo.stdout | trim | length == 0
+        fail_msg: >-
+          sudo still has SSH_CONNECTION, so this play does not exercise
+          env_reset. Do not pass the variable through Ansible's environment
+          keyword.
+
+    - name: Read SSH_CONNECTION as the connecting user
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -c
+          - 'printf %s "${SSH_CONNECTION-}"'
+      become: false
+      register: ssh_connection_as_user
+      changed_when: false
+
+    - name: Assert the playbook process carried the session
+      ansible.builtin.assert:
+        that:
+          - (ssh_connection_as_user.stdout.split() + ['', '', ''])[2] == '100.64.1.2'
+        fail_msg: >-
+          Export SSH_CONNECTION on the playbook process before running
+          this play. Example: 203.0.113.8 50000 100.64.1.2 22
+
+    - name: Mark the replacement ready for this SSH session
+      ansible.builtin.set_fact:
+        openclaw_vpn_provider: netbird
+        openclaw_selected_vpn_ready: true
+
+    - name: Reconcile while the parent session is on Tailscale
+      ansible.builtin.include_role:
+        name: openclaw
+        tasks_from: vpn-reconcile-linux
+
+    - name: Probe Tailscale after reconciliation
+      ansible.builtin.command: systemctl is-active tailscaled.service
+      register: tailscale_after_sudo_safe_read
+      changed_when: false
+      failed_when: false
+
+    - name: Assert the role kept the VPN sudo would have hidden
+      ansible.builtin.assert:
+        that:
+          - (openclaw_ssh_connection.stdout.split() + ['', '', ''])[2] == '100.64.1.2'
+          - not (openclaw_management_is_local | bool)
+          - not (openclaw_tailscale_retirement_allowed | bool)
+          - tailscale_after_sudo_safe_read.rc == 0
+          - ansible_facts.services['tailscaled.service'].state == 'running'
+          - ansible_facts.services['tailscaled.service'].status == 'enabled'

@@ -1,0 +1,17 @@
+---
+# Infer Tailscale from the legacy switches. An empty result means this run
+# is not asking the role to manage a provider.
+
+- name: Resolve effective VPN provider
+  ansible.builtin.set_fact:
+    openclaw_vpn_provider: >-
+      {{ vpn_provider if vpn_provider | length > 0
+         else ('tailscale'
+               if tailscale_enabled | bool
+               or tailscale_authkey | length > 0
+               or tailscale_operator_enabled | bool
+               else '') }}
+
+- name: Default selected VPN readiness
+  ansible.builtin.set_fact:
+    openclaw_selected_vpn_ready: false
