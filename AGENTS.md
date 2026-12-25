@@ -38,6 +38,16 @@ for configurable paths and ports. Keep templates simple and document
 security decisions. Keep collection dependencies in sync in `requirements.yml`
 and `galaxy.yml`.
 
+Omit explanatory source comments. Use clear task and variable names, and test
+important invariants such as rendered settings and idempotency. Put design
+rationale in contributor documentation.
+
+During comment cleanup, preserve legal notices, shebangs, required compiler,
+build, lint, type and coverage directives, and wording required by a verified
+external contract. Keep generated and vendored files, template output and
+fixture data intact. Remove trailing spaces and redundant blank lines left by
+deleted comments.
+
 Run the [lint and syntax checks](tests/README.md#lint-and-syntax-checks).
 On a disposable Linux test host, check the playbook in dry-run mode before
 applying it. Run the Docker harness to verify installation, service-account
