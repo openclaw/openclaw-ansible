@@ -104,7 +104,7 @@ Everything else runs normally: package installation, user creation, Node.js/pnpm
 
 ### Lint and Syntax Checks
 
-The pinned lint tools in `requirements-lint.txt` require Python 3.12 or newer; CI uses Python 3.14. These development tools do not change the installer's minimum Ansible version.
+The pinned lint tools in `requirements-lint.txt` support Python 3.12 or newer. CI installs the tools and checks playbook syntax on Python 3.12 and 3.14. Dependabot skips ansible-core 2.22 because that series requires Python 3.13. The installer documents its own minimum Ansible version.
 
 ```bash
 python -m pip install -r requirements-lint.txt
