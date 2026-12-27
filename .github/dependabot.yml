@@ -7,6 +7,9 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: ansible-core
+        versions: [">=2.22.0,<2.23.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
